@@ -64,15 +64,18 @@
         background-image:linear-gradient(rgba(242,239,233,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(242,239,233,.025) 1px,transparent 1px);
         background-size:76px 76px}
       .hero-ring{position:absolute;top:48%;left:50%;width:min(1120px,130vw);height:min(1120px,130vw);
-        transform:translate(-50%,-50%);opacity:.4;pointer-events:none;animation:spinCW 90s linear infinite}
+        transform:translate(-50%,-50%);opacity:.4;pointer-events:none;animation:spinCW 30s linear infinite}
       @keyframes spinCW{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(360deg)}}
       @keyframes spinCCW{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
       .works-ring{position:absolute;top:60%;left:50%;width:840px;height:840px;opacity:.2;pointer-events:none;z-index:1;
-        transform:translate(-50%,-50%);animation:spinCCW 60s linear infinite}
+        transform:translate(-50%,-50%);animation:spinCCW 20s linear infinite}
       /* The two background rings turn continuously in opposite directions —
-         the larger hero ring clockwise (90s per turn), the smaller works
-         ring counter-clockwise (60s per turn) — purely from these CSS
+         the larger hero ring clockwise (30s per turn), the smaller works
+         ring counter-clockwise (20s per turn) — purely from these CSS
          animations, so neither depends on hover or on autoplay running.
+         Each ring also carries a bold, asymmetric gold arc on its dotted
+         circle (and enlarged gold dots), so the rotation is visible to
+         the eye instead of hiding in near-symmetric dashed circles.
          The dial inside the works ring is a separate element: it still
          steps to meet the active card (360/8 deg per work, set from JS)
          and its stepped rotation composes with the ring's own spin
@@ -419,23 +422,25 @@
       <svg class="hero-ring" viewBox="0 0 600 600" aria-hidden="true" fill="none">
         <circle cx="300" cy="300" r="292" stroke="rgba(201,166,91,.5)" stroke-width="1"/>
         <circle cx="300" cy="300" r="252" stroke="rgba(201,166,91,.55)" stroke-width="15" stroke-dasharray="2 11.17"/>
+        <circle cx="300" cy="300" r="252" stroke="#C9A65B" stroke-width="6" stroke-dasharray="150 1433" stroke-linecap="round"/>
         <circle cx="300" cy="300" r="216" stroke="rgba(201,166,91,.4)" stroke-width="1" stroke-dasharray="1 7"/>
         <circle cx="300" cy="300" r="158" stroke="rgba(201,166,91,.45)" stroke-width="1"/>
         <circle cx="300" cy="300" r="96" stroke="rgba(201,166,91,.3)" stroke-width="1"/>
-        <line x1="300" y1="8" x2="300" y2="592" stroke="rgba(201,166,91,.22)"/>
-        <line x1="8" y1="300" x2="592" y2="300" stroke="rgba(201,166,91,.22)"/>
-        <circle cx="300" cy="48" r="5" fill="#C9A65B"/>
-        <circle cx="508" cy="404" r="4" fill="#C9A65B" opacity=".7"/>
+        <line x1="300" y1="8" x2="300" y2="592" stroke="rgba(201,166,91,.45)"/>
+        <line x1="8" y1="300" x2="592" y2="300" stroke="rgba(201,166,91,.45)"/>
+        <circle cx="300" cy="48" r="9" fill="#C9A65B"/>
+        <circle cx="508" cy="404" r="7" fill="#C9A65B" opacity=".7"/>
       </svg>
       <svg class="works-ring" id="astroRing" viewBox="0 0 600 600" aria-hidden="true" fill="none">
         <g id="astroDial">
         <circle cx="300" cy="300" r="292" stroke="rgba(201,166,91,.5)" stroke-width="1"/>
         <circle cx="300" cy="300" r="252" stroke="rgba(201,166,91,.55)" stroke-width="15" stroke-dasharray="2 11.17"/>
+        <circle cx="300" cy="300" r="252" stroke="#C9A65B" stroke-width="6" stroke-dasharray="120 1463" stroke-linecap="round"/>
         <circle cx="300" cy="300" r="216" stroke="rgba(201,166,91,.4)" stroke-width="1" stroke-dasharray="1 7"/>
         <circle cx="300" cy="300" r="158" stroke="rgba(201,166,91,.45)" stroke-width="1"/>
-        <line x1="300" y1="8" x2="300" y2="592" stroke="rgba(201,166,91,.2)"/>
-        <line x1="8" y1="300" x2="592" y2="300" stroke="rgba(201,166,91,.2)"/>
-        <circle cx="300" cy="48" r="5" fill="#C9A65B"/>
+        <line x1="300" y1="8" x2="300" y2="592" stroke="rgba(201,166,91,.45)"/>
+        <line x1="8" y1="300" x2="592" y2="300" stroke="rgba(201,166,91,.45)"/>
+        <circle cx="300" cy="48" r="9" fill="#C9A65B"/>
         <text x="300" y="312" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="30" fill="#7C6534">&lt;/&gt;</text>
         </g>
       </svg>
