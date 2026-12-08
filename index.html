@@ -945,6 +945,13 @@
         var soundToggle = document.getElementById('soundToggle');
         var audioCtx = null, tickMaster = null, fadeTimer = null;
         var musicStarted = false, soundOn = false, tickAlt = false;
+        /* Page-visibility state for the audio lifecycle: pageHidden is
+           true whenever the tab/app is in the background, and
+           resumeOnReturn remembers that sound was actually playing when
+           the page went away, so returning can resume it — and only it.
+           A visitor who never interacted (musicStarted false) or who
+           muted (soundOn false) is never auto-started on return. */
+        var pageHidden = false, resumeOnReturn = false;
         if(bgMusic){ try{ bgMusic.volume = 0.5; }catch(e){} }
         function ensureAudioCtx(){
           if(audioCtx){ return audioCtx; }
@@ -972,9 +979,17 @@
           return audioCtx;
         }
         function playTick(){
-          if(!soundOn || !audioCtx || !tickMaster){ return; }
+          /* Hard gate: a tick may only sound while the user has sound
+             ON, the page is in the foreground, and the AudioContext is
+             actually running. This function must NEVER resume a
+             suspended context: mute and page-hide both suspend it on
+             purpose, and the clock's setInterval keeps calling in here
+             every second regardless — resuming from here was exactly
+             what let ticks keep firing after mute / in the background. */
+          if(!soundOn || pageHidden || document.hidden){ return; }
+          if(!audioCtx || !tickMaster){ return; }
+          if(audioCtx.state !== 'running'){ return; }
           try{
-            if(audioCtx.state === 'suspended'){ audioCtx.resume(); }
             var t0 = audioCtx.currentTime;
             tickAlt = !tickAlt;
             var f = tickAlt ? 2100 : 1700;
@@ -1006,6 +1021,63 @@
             }
           }, 40);
         }
+        /* Immediate, complete stop of BOTH sound sources: any running
+           fade is cancelled, the music element is paused right now (no
+           fade-out tail), and the AudioContext is suspended so no
+           already-armed clock tick can fire and the convolver echo dies
+           with it. Used by the mute toggle and by page-hide. It does not
+           touch soundOn / the button: callers own the user's intent. */
+        function haltPlayback(){
+          if(fadeTimer){ clearInterval(fadeTimer); fadeTimer = null; }
+          if(bgMusic){ try{ bgMusic.pause(); }catch(e){} }
+          if(audioCtx && audioCtx.state === 'running'){
+            try{ audioCtx.suspend(); }catch(e){}
+          }
+        }
+        /* Bring sound back after a halt — only when the user had started
+           it, still wants it on, and the page is in the foreground. */
+        function resumePlayback(){
+          if(!musicStarted || !soundOn || pageHidden || document.hidden){ return; }
+          ensureAudioCtx();
+          if(audioCtx && audioCtx.state === 'suspended'){ try{ audioCtx.resume(); }catch(e){} }
+          if(bgMusic){
+            try{
+              var pr = bgMusic.play();
+              if(pr && pr.catch){ pr.catch(function(){}); }
+            }catch(e){}
+            fadeMusicTo(0.5, 600);
+          }
+        }
+        /* ---------- Audio lifecycle: leaving the page stops everything ----------
+           Mobile browsers keep a background tab's audio element and
+           WebAudio running, which is how the tick kept sounding from
+           the user's phone after they left. On hidden / pagehide the
+           music pauses instantly and the tick context suspends; on
+           return, playback resumes from where it stopped ONLY if the
+           user had started it and left it on (resumeOnReturn). */
+        document.addEventListener('visibilitychange', function(){
+          if(document.hidden){
+            pageHidden = true;
+            resumeOnReturn = !!(musicStarted && soundOn);
+            haltPlayback();
+          } else {
+            pageHidden = false;
+            if(resumeOnReturn){ resumeOnReturn = false; resumePlayback(); }
+          }
+        });
+        window.addEventListener('pagehide', function(){
+          pageHidden = true;
+          resumeOnReturn = !!(musicStarted && soundOn);
+          haltPlayback();
+        });
+        window.addEventListener('pageshow', function(){
+          /* Back/forward-cache restore: pagehide fired but the page
+             comes back without a visibility flip to visible */
+          if(!document.hidden){
+            pageHidden = false;
+            if(resumeOnReturn){ resumeOnReturn = false; resumePlayback(); }
+          }
+        });
         function updateSoundBtn(){
           if(!soundToggle){ return; }
           soundToggle.classList.toggle('playing', soundOn);
@@ -1015,7 +1087,9 @@
             : (currentLang === 'en' ? 'Play sound' : 'پخش صدا'));
         }
         function startAudio(){
-          if(musicStarted){ return; }
+          /* Never start while the page is in the background: the first
+             interaction must happen with the page in front of the user */
+          if(musicStarted || pageHidden || document.hidden){ return; }
           musicStarted = true;
           soundOn = true;
           ensureAudioCtx();
@@ -1045,17 +1119,15 @@
             if(!musicStarted){ startAudio(); return; }
             soundOn = !soundOn;
             if(soundOn){
-              ensureAudioCtx();
-              if(audioCtx && audioCtx.state === 'suspended'){ try{ audioCtx.resume(); }catch(e){} }
-              if(bgMusic){
-                try{
-                  var pr2 = bgMusic.play();
-                  if(pr2 && pr2.catch){ pr2.catch(function(){}); }
-                }catch(e){}
-                fadeMusicTo(0.5, 600);
-              }
+              resumePlayback();
             } else {
-              fadeMusicTo(0, 400);
+              /* Mute is immediate and total: music pauses NOW (not a
+                 400ms fade tail) and the AudioContext suspends, so the
+                 clock interval's next playTick() hits the hard gate in
+                 playTick and cannot fire — or resurrect the context.
+                 Any pending return-resume is cancelled too. */
+              resumeOnReturn = false;
+              haltPlayback();
             }
             updateSoundBtn();
           });
