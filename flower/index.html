@@ -21,19 +21,24 @@
   font-display:swap;
 }
 :root{
-  --bg:#faf5ec;
-  --paper:#fffdf7;
-  --ink:#243528;
-  --deep:#1e4633;
-  --deep-2:#2e5c43;
-  --accent:#bc5633;
-  --accent-dark:#9c4527;
-  --muted:#66705f;
-  --line:#e3d7c3;
-  --soft:#eef0e2;
-  --soft-2:#f6e8d8;
-  --soft-3:#e7eee0;
-  --radius:18px;
+  --bg:#f7efdd;
+  --paper:#fffaf0;
+  --ink:#2e2a24;
+  --deep:#1d4030;
+  --deep-2:#2a5a43;
+  --accent:#8a2a3b;
+  --accent-dark:#6d1f2e;
+  --muted:#7d7263;
+  --line:#e4d3b8;
+  --soft:#ece7d2;
+  --soft-2:#f6e3d0;
+  --soft-3:#e7ead3;
+  --blush:#f4e3d8;
+  --wine:#5a1f2d;
+  --wine-2:#431624;
+  --cream:#f7efdd;
+  --gold:#d4af5e;
+  --radius:22px;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -254,6 +259,61 @@ dialog::backdrop{background:rgba(28,38,30,.52)}
   .card.featured{grid-column:span 1}
   .card.tall{grid-row:auto}
   .brand-sub{display:none}
+}
+/* ===== Narvan editorial botanical theme — visual layer only ===== */
+::selection{background:rgba(138,42,59,.25)}
+h1,h2,h3{font-family:"B Nazanin",Georgia,"Times New Roman",serif}
+.site-header{background:var(--deep);border-bottom:3px solid var(--accent)}
+.brand{color:var(--cream)}
+.brand-sub{color:#cdbd97}
+.brand-mark b{background:var(--gold)}
+.main-nav a{color:#f3ecd9}
+.main-nav a:hover{background:var(--deep-2)}
+.cart-btn{background:var(--accent);border-color:var(--accent);color:#fff}
+.cart-btn:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.cart-count{background:var(--cream);color:var(--accent-dark)}
+.menu-btn{background:transparent;border-color:#52755f;color:var(--cream)}
+.hero{padding:60px 0 48px;background:radial-gradient(55% 85% at 88% 0%,#f4e3d2 0%,rgba(244,227,210,0) 62%)}
+.hero h1{font-size:42px;line-height:1.45}
+.hero h1::before{content:"";display:block;width:64px;height:3px;border-radius:2px;background:var(--accent);margin-bottom:18px}
+.hero-art{position:relative;border-radius:190px 190px 26px 26px}
+.hero-art::after{content:"";position:absolute;inset:12px;border:1px solid rgba(247,239,221,.65);border-radius:178px 178px 18px 18px;pointer-events:none}
+.btn{border-radius:999px}
+.btn-solid{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-solid:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.btn-accent{background:var(--deep);border-color:var(--deep);color:#fff}
+.btn-accent:hover{background:var(--deep-2);border-color:var(--deep-2)}
+.section{padding:44px 0}
+.section-head h2{font-size:30px}
+.section-head h2::after{content:"";display:block;width:56px;height:3px;border-radius:2px;background:var(--accent);margin-top:8px}
+.filter-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
+.card{transition:box-shadow .25s ease,transform .25s ease}
+.card:hover{box-shadow:0 16px 34px rgba(90,31,45,.14);transform:translateY(-3px)}
+.card-photo{width:calc(100% - 20px);margin:10px 10px 0;border-radius:150px 150px 14px 14px}
+.price{color:var(--accent-dark)}
+.small-btn{border-radius:999px}
+.small-btn.add{background:var(--accent);border-color:var(--accent);color:#fff}
+.small-btn.add:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.care-item:first-child{background:var(--blush)}
+.delivery-box{background:linear-gradient(150deg,var(--wine),var(--wine-2));border-radius:28px}
+.delivery-box p{color:#eedbd2}
+.delivery-list li{border-top-color:#7d4253}
+.field input,.field textarea{border-radius:16px}
+.qty-btn{border-radius:50%}
+.icon-btn{border-radius:50%}
+.overlay{background:rgba(43,32,26,.55)}
+dialog{border-radius:24px}
+dialog::backdrop{background:rgba(43,32,26,.55)}
+.site-footer{background:var(--deep);border-top:3px solid var(--accent);color:#e9e2cd}
+.footer-in p{color:#c9bc9c}
+.footer-links a{color:#f3ecd9}
+.demo-note{color:#b3a684}
+@media (max-width:900px){
+  .main-nav a{color:var(--ink)}
+  .main-nav a:hover{background:var(--soft)}
+  .hero h1{font-size:34px}
+  .hero-art{border-radius:150px 150px 22px 22px}
+  .hero-art::after{border-radius:140px 140px 16px 16px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
