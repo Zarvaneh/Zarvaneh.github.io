@@ -64,23 +64,28 @@
         background-image:linear-gradient(rgba(242,239,233,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(242,239,233,.025) 1px,transparent 1px);
         background-size:76px 76px}
       .hero-ring{position:absolute;top:48%;left:50%;width:min(1120px,130vw);height:min(1120px,130vw);
-        transform:translate(-50%,-50%);opacity:.4;pointer-events:none;will-change:transform}
+        transform:translate(-50%,-50%);opacity:.4;pointer-events:none;will-change:transform;
+        transition:transform .3s cubic-bezier(.3,.9,.3,1)}
       .works-ring{position:absolute;top:60%;left:50%;width:840px;height:840px;opacity:.2;pointer-events:none;z-index:1;
-        transform:translate(-50%,-50%);will-change:transform}
-      /* The two background rings turn continuously in opposite directions —
-         the larger hero ring clockwise (30s per turn), the smaller works
-         ring counter-clockwise (20s per turn) — driven by JavaScript
-         (requestAnimationFrame, see the script below), the same mechanism
-         that turns the logo ring, so a system prefers-reduced-motion
-         setting cannot freeze them: the site owner explicitly wants
-         these two rings rotating. Neither depends on hover or autoplay.
-         Each ring also carries a bold, asymmetric gold arc on its dotted
-         circle (and enlarged gold dots), so the rotation is visible to
-         the eye instead of hiding in near-symmetric dashed circles.
-         The dial inside the works ring is a separate element: it still
-         steps to meet the active card (360/8 deg per work, set from JS)
-         and its stepped rotation composes with the ring's own spin
-         instead of fighting it, so both motions run at once, jump-free */
+        transform:translate(-50%,-50%);will-change:transform;
+        transition:transform .3s cubic-bezier(.3,.9,.3,1)}
+      /* The two background rings step in time with the seconds — exactly
+         like the logo ring and the Tehran clock: once per second tick the
+         larger hero ring steps +6deg clockwise and the smaller works ring
+         steps -6deg counter-clockwise (one full turn each in 60s), eased
+         by the short .3s transition above so the step feels like a clock
+         mechanism, then both rings rest still until the next tick. The
+         stepping is driven by JavaScript (the clock's setInterval, see
+         the script below), NOT by CSS animation, so a system
+         prefers-reduced-motion setting cannot freeze them: the site
+         owner explicitly wants these two rings rotating. Neither depends
+         on hover or autoplay. Each ring also carries a bold, asymmetric
+         gold arc on its dotted circle (and enlarged gold dots), so the
+         rotation is visible to the eye instead of hiding in near-symmetric
+         dashed circles. The dial inside the works ring is a separate
+         element: it still steps to meet the active card (360/8 deg per
+         work, set from JS) and its stepped rotation composes with the
+         ring's own stepped rotation instead of fighting it */
       #astroDial{transform-box:fill-box;transform-origin:center;transition:transform 1.15s cubic-bezier(.68,-.12,.27,1.1)}
 
       /* ---------- Topbar ---------- */
@@ -229,6 +234,17 @@
         html,body{height:100%}
         body{overflow:hidden}
         .screen{height:100dvh;min-height:0}
+        /* Desktop hero eyebrow («گروه برنامه‌نویسی زروانه»): noticeably
+           larger (~1.6x) and sitting higher — the intro block's top
+           padding shrinks so the line moves up toward the header without
+           touching it; the cards zone below is flex:1, so it absorbs the
+           reclaimed space and nothing is compressed. The flanking gold
+           rules widen in proportion to the new size. No letter-spacing:
+           it would disconnect the Persian letters. */
+        .hero-core{padding-top:4px}
+        .hero-core .hero-tag{font-size:27px;font-weight:600;gap:18px;margin-bottom:6px}
+        .hero-core .hero-tag::before,.hero-core .hero-tag::after{width:64px}
+        html[lang="en"] .hero-core .hero-tag{font-size:24px}
       }
       /* Short desktop windows: tighten the intro so the cards keep their room */
       @media (min-width:1101px) and (max-height:780px){
@@ -404,9 +420,12 @@
         *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
         .preloader{display:none}
         /* .hero-ring / .works-ring are intentionally NOT listed here:
-           their rotation is JS-driven (requestAnimationFrame) at the
-           site owner's explicit request and must keep turning even
-           when the system asks for reduced motion */
+           their rotation is JS-driven (per-second steps from the clock
+           interval) at the site owner's explicit request and must keep
+           turning even when the system asks for reduced motion; their
+           short .3s step transition is likewise preserved so the tick
+           stays soft instead of snapping */
+        .hero-ring,.works-ring{transition-duration:.3s!important}
       }
     </style>
   </head>
@@ -815,8 +834,18 @@
         /* Tehran live clock + logo ring stepping with the seconds (6deg per second) */
         var clockEl = document.getElementById('clock');
         var logoRing = document.getElementById('logoRing');
+        var heroRingEl = document.getElementById('heroRing');
+        var worksRingEl = document.getElementById('astroRing');
         var lastSec = null;
         var ringAngle = 0;
+        var bgHeroAngle = 0;
+        var bgWorksAngle = 0;
+        function setBgRings(){
+          /* Centreing translate is part of the rings' own transform, so
+             every stepped rotation must carry it along */
+          if(heroRingEl){ heroRingEl.style.transform = 'translate(-50%,-50%) rotate(' + bgHeroAngle + 'deg)'; }
+          if(worksRingEl){ worksRingEl.style.transform = 'translate(-50%,-50%) rotate(' + bgWorksAngle + 'deg)'; }
+        }
         function tick(){
           var t;
           try { t = new Date().toLocaleTimeString('en-GB', { timeZone:'Asia/Tehran', hour12:false }); }
@@ -825,21 +854,41 @@
           if(parts.length === 3){
             clockEl.innerHTML = parts[0] + ':' + parts[1] + ':<span class="clock-sec">' + parts[2] + '</span>';
             var sec = parseInt(parts[2], 10);
-            if(logoRing && !isNaN(sec)){
+            if(!isNaN(sec)){
               if(lastSec === null){
                 /* First paint: land exactly on second x 6deg, no spin-in */
                 ringAngle = sec * 6;
-                logoRing.style.transition = 'none';
-                logoRing.style.transform = 'rotate(' + ringAngle + 'deg)';
-                void logoRing.getBoundingClientRect();
-                logoRing.style.transition = '';
+                bgHeroAngle = sec * 6;
+                bgWorksAngle = -sec * 6;
+                if(logoRing){
+                  logoRing.style.transition = 'none';
+                  logoRing.style.transform = 'rotate(' + ringAngle + 'deg)';
+                }
+                if(heroRingEl){ heroRingEl.style.transition = 'none'; }
+                if(worksRingEl){ worksRingEl.style.transition = 'none'; }
+                setBgRings();
+                void document.body.getBoundingClientRect();
+                if(logoRing){ logoRing.style.transition = ''; }
+                if(heroRingEl){ heroRingEl.style.transition = ''; }
+                if(worksRingEl){ worksRingEl.style.transition = ''; }
               } else {
                 var delta = (sec - lastSec + 60) % 60;
                 if(delta > 0){
-                  /* Cumulative angle (== second x 6deg, mod 360) so the
-                     59 -> 0 wrap keeps ticking forward with the same spring */
+                  /* Cumulative angles (== second x 6deg, mod 360) so the
+                     59 -> 0 wrap keeps ticking forward with the same spring.
+                     Background rings step on this very same tick, in sync
+                     with the clock and the logo ring: the larger hero ring
+                     +6deg per second clockwise, the smaller works ring
+                     -6deg per second counter-clockwise — one full turn
+                     each in 60s. Their CSS .3s transition eases each step
+                     like a clock mechanism; between ticks they rest still.
+                     This is plain JS transform stepping, not a CSS
+                     animation, so prefers-reduced-motion cannot freeze it. */
                   ringAngle += delta * 6;
-                  logoRing.style.transform = 'rotate(' + ringAngle + 'deg)';
+                  if(logoRing){ logoRing.style.transform = 'rotate(' + ringAngle + 'deg)'; }
+                  bgHeroAngle += delta * 6;
+                  bgWorksAngle -= delta * 6;
+                  setBgRings();
                 }
               }
               lastSec = sec;
@@ -847,34 +896,6 @@
           } else { clockEl.textContent = t; }
         }
         tick(); setInterval(tick, 1000);
-
-        /* Background rings: continuous rotation driven by JavaScript
-           (requestAnimationFrame), the same mechanism family as the logo
-           ring above — NOT by CSS animation, so a system
-           prefers-reduced-motion setting cannot freeze them (the site
-           owner explicitly wants both rings turning). Larger hero ring:
-           clockwise, one full turn in 30s. Smaller works ring:
-           counter-clockwise, one full turn in 20s. Angles are computed
-           from elapsed time, so the motion is continuous and jump-free
-           (no wrap glitch at 360deg) and resumes cleanly after the tab
-           has been hidden. */
-        var heroRingEl = document.getElementById('heroRing');
-        var worksRingEl = document.getElementById('astroRing');
-        var bgRingStart = null;
-        function bgRingFrame(now){
-          if(bgRingStart === null){ bgRingStart = now; }
-          var elapsed = now - bgRingStart;
-          if(heroRingEl){
-            var heroAngle = (elapsed % 30000) / 30000 * 360;
-            heroRingEl.style.transform = 'translate(-50%,-50%) rotate(' + heroAngle + 'deg)';
-          }
-          if(worksRingEl){
-            var worksAngle = -((elapsed % 20000) / 20000 * 360);
-            worksRingEl.style.transform = 'translate(-50%,-50%) rotate(' + worksAngle + 'deg)';
-          }
-          requestAnimationFrame(bgRingFrame);
-        }
-        if(heroRingEl || worksRingEl){ requestAnimationFrame(bgRingFrame); }
 
         /* Flip cards + rotating astrolabe (360/8 deg per work) */
         var WORKS = [
