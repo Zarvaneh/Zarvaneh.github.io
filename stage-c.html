@@ -10,7 +10,7 @@
   @font-face { font-family: "Shabnam"; src: url("lib/Shabnam-Bold.woff2") format("woff2"); font-weight: 700; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: "Shabnam", Tahoma, sans-serif; background: #05080f; color: #f2e4c4; min-height: 320vh; }
-  #scene { position: fixed; inset: 0; touch-action: none; cursor: grab; }
+  #scene { position: fixed; inset: 0; touch-action: pan-y; cursor: grab; }
   #scene:active { cursor: grabbing; }
   #scene canvas { display: block; }
   .overlay { position: fixed; inset: 0; pointer-events: none; z-index: 2;
@@ -38,7 +38,7 @@
   #debug { position: fixed; left: 8px; right: 8px; bottom: 54px; z-index: 4;
     direction: ltr; text-align: left; font: 11px/1.5 monospace; color: #9fe8a9;
     background: rgba(0,0,0,.72); border-radius: 8px; padding: 6px 8px;
-    white-space: pre-wrap; word-break: break-all; display: none; }
+    white-space: pre-wrap; word-break: break-all; display: none; pointer-events: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -179,7 +179,7 @@ function frameCamera() {
 frameCamera();
 
 let dragging = false, px = 0, py = 0;
-container.addEventListener("pointerdown", (e) => { dragging = true; px = e.clientX; py = e.clientY; });
+container.addEventListener("pointerdown", (e) => { dragging = scrollP > 0.9; px = e.clientX; py = e.clientY; });
 addEventListener("pointerup", () => dragging = false);
 addEventListener("pointermove", (e) => {
   if (!dragging) return;
@@ -397,7 +397,7 @@ function paintDebug(s) {
     `tone=ACES exposure=${renderer.toneMappingExposure} ` +
     `colorSpace=${renderer.outputColorSpace} ` +
     `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
-    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-1`;
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-2`;
 }
 let prev = performance.now();
 let totalFrames = 0;
@@ -408,6 +408,7 @@ function animate(now) {
   scrollP += (scrollTarget - scrollP) * 0.08;
   if (Math.abs(scrollTarget - scrollP) < 0.0005) scrollP = scrollTarget;
   frameCamera();
+  container.style.touchAction = scrollP > 0.95 ? "none" : "pan-y";
   for (const m of fadeMats) m.opacity = 0.1 + 0.9 * scrollP;
   const hintEl = document.getElementById("hint");
   if (hintEl) hintEl.textContent = scrollP < 0.85 ? "اسکرول کن" : "بکش تا بچرخد";
