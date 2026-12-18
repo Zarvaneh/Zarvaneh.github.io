@@ -71,6 +71,10 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 const params = new URLSearchParams(location.search);
 const LITE = params.get("lite") === "1";
 const VIEW = params.get("view") || "hero";
+const NO_DOTS = params.get("nodots") === "1";
+const NO_ADAPT = params.get("noadapt") === "1";
+const NO_POST = params.get("nopost") === "1";
+const NO_GEM = params.get("nogem") === "1";
 
 // 8 gem colours, one per project (stage د will read these from projects.json)
 const PROJECT_NAMES = [
@@ -227,13 +231,19 @@ Promise.all([
     stone.material = stoneProto.material.clone();
     stone.material.color.setHex(GEM_COLORS[i]);
     stone.material.emissive.setHex(GEM_COLORS[i]);
-    stone.material.emissiveIntensity = 0.38;
-    stone.material.roughness = 0.18;
+    stone.material.emissiveIntensity = NO_GEM ? 0 : 0.38;
+    stone.material.roughness = NO_GEM ? 1 : 0.18;
+    if (NO_GEM) {
+      stone.material.emissive.setHex(0x000000);
+      stone.material.envMapIntensity = 0;
+      stone.material.metalness = 0;
+      if ("specularIntensity" in stone.material) stone.material.specularIntensity = 0;
+    }
     gemsGroup.add(g);
   }
   scene.add(gemsGroup);
   const labelsEl = document.getElementById("labels");
-  gemLabels = PROJECT_NAMES.map((name) => {
+  gemLabels = NO_DOTS ? [] : PROJECT_NAMES.map((name) => {
     const dot = document.createElement("div");
     dot.className = "gem-dot";
     labelsEl.appendChild(dot);
@@ -314,7 +324,7 @@ window.__stageB = {
 const PR_TARGET = renderer.getPixelRatio();
 let lastAdapt = 0, adaptWarmup = performance.now() + 3500;
 function adaptQuality(now, s) {
-  if (!s || LITE || now < adaptWarmup || now - lastAdapt < 2000) return;
+  if (!s || LITE || NO_ADAPT || now < adaptWarmup || now - lastAdapt < 2000) return;
   const pr = renderer.getPixelRatio();
   if (s.fps < 50 && pr > 1) {
     renderer.setPixelRatio(Math.max(1, +(pr - 0.25).toFixed(2)));
@@ -341,7 +351,8 @@ function paintDebug(s) {
     `gpu=${gpuName()} pr=${renderer.getPixelRatio()} aa=${AA ? "msaa" : "off"} ` +
     `tone=ACES exposure=${renderer.toneMappingExposure} ` +
     `colorSpace=${renderer.outputColorSpace} ` +
-    `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio}`;
+    `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none`;
 }
 let prev = performance.now();
 let totalFrames = 0;
