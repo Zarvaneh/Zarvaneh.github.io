@@ -1,10 +1,66 @@
 [
- {"name":"کلینیک دندانپزشکی آرامش","description":"سایت کلینیک دندانپزشکی با رزرو آنلاین نوبت و معرفی خدمات.","link":"https://zarvaneh.github.io/clinic/","image":"","color":"#1fa8a0"},
- {"name":"گلخانه نارون","description":"فروشگاه و معرفی گلخانه نارون با کاتالوگ گیاهان.","link":"https://zarvaneh.github.io/flower/","image":"","color":"#8e1f3c"},
- {"name":"کلینیک زیبایی ماهور","description":"سایت کلینیک زیبایی ماهور با معرفی خدمات و رزرو.","link":"https://zarvaneh.github.io/mahoor/","image":"","color":"#d96a86"},
- {"name":"گاراژ پارس","description":"سایت تعمیرگاه گاراژ پارس با خدمات و نوبت‌دهی.","link":"https://zarvaneh.github.io/auto/","image":"","color":"#e08a1e"},
- {"name":"رستوران آشپزباشی","description":"سایت رستوران آشپزباشی با منو و سفارش آنلاین.","link":"https://zarvaneh.github.io/food/","image":"","color":"#c93a1e"},
- {"name":"راهینو","description":"سامانه رزرو تاکسی و باربری راهینو با نقشه و مسیریابی.","link":"https://sarafrazb1399.ir/","image":"","color":"#f2b21b"},
- {"name":"کتاب‌فروشی هدهد","description":"فروشگاه اینترنتی کتاب‌فروشی هدهد.","link":"https://zarvaneh.github.io/book/","image":"","color":"#2456c8"},
- {"name":"فروشگاه اکسسوری ORÉA","description":"فروشگاه اکسسوری ORÉA با کاتالوگ محصولات.","link":"https://zarvaneh.github.io/orea/","image":"","color":"#7a3fa0"}
+ {
+  "name": "کلینیک دندانپزشکی آرامش",
+  "description": "سایت کلینیک دندانپزشکی با رزرو آنلاین نوبت و معرفی خدمات.",
+  "link": "https://zarvaneh.github.io/clinic/",
+  "image": "assets/cards/clinic.jpeg",
+  "color": "#1fa8a0",
+  "tagline": "نوبت‌دهی آنلاین"
+ },
+ {
+  "name": "گلخانه نارون",
+  "description": "فروشگاه و معرفی گلخانه نارون با کاتالوگ گیاهان.",
+  "link": "https://zarvaneh.github.io/flower/",
+  "image": "assets/cards/flower.jpeg",
+  "color": "#8e1f3c",
+  "tagline": "فروشگاه اینترنتی گل و گیاه"
+ },
+ {
+  "name": "کلینیک زیبایی ماهور",
+  "description": "سایت کلینیک زیبایی ماهور با معرفی خدمات و رزرو.",
+  "link": "https://zarvaneh.github.io/mahoor/",
+  "image": "assets/cards/mahoor.jpeg",
+  "color": "#d96a86",
+  "tagline": "کلینیک پوست، مو و لیزر"
+ },
+ {
+  "name": "گاراژ پارس",
+  "description": "سایت تعمیرگاه گاراژ پارس با خدمات و نوبت‌دهی.",
+  "link": "https://zarvaneh.github.io/auto/",
+  "image": "assets/cards/auto.jpeg",
+  "color": "#e08a1e",
+  "tagline": "تعمیرگاه تخصصی پژو و سایپا"
+ },
+ {
+  "name": "رستوران آشپزباشی",
+  "description": "سایت رستوران آشپزباشی با منو و سفارش آنلاین.",
+  "link": "https://zarvaneh.github.io/food/",
+  "image": "assets/cards/food.jpeg",
+  "color": "#c93a1e",
+  "tagline": "منو، سفارش و رزرو میز"
+ },
+ {
+  "name": "راهینو",
+  "description": "سامانه رزرو تاکسی و باربری راهینو با نقشه و مسیریابی.",
+  "link": "https://sarafrazb1399.ir/",
+  "image": "assets/cards/rahino.jpeg",
+  "color": "#f2b21b",
+  "tagline": "سامانه‌ی تحت وب تاکسی"
+ },
+ {
+  "name": "کتاب‌فروشی هدهد",
+  "description": "فروشگاه اینترنتی کتاب‌فروشی هدهد.",
+  "link": "https://zarvaneh.github.io/book/",
+  "image": "assets/cards/book.jpeg",
+  "color": "#2456c8",
+  "tagline": "فروشگاه اینترنتی کتاب"
+ },
+ {
+  "name": "فروشگاه اکسسوری ORÉA",
+  "description": "فروشگاه اکسسوری ORÉA با کاتالوگ محصولات.",
+  "link": "https://zarvaneh.github.io/orea/",
+  "image": "assets/cards/orea.jpeg",
+  "color": "#7a3fa0",
+  "tagline": "فروشگاه اینترنتی اکسسوری"
+ }
 ]
