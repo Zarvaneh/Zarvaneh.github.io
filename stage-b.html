@@ -27,13 +27,18 @@
     transition: opacity .5s ease; }
   #loading.done { opacity: 0; pointer-events: none; }
   #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
-  .gem-label { position: absolute; transform: translate(-50%, -50%);
+  .gem-label { position: absolute; left: 0; top: 0; will-change: transform, opacity;
+    font-family: "Shabnam", Tahoma, sans-serif;
     font-size: 14px; font-weight: 700; color: #ffe9b8; white-space: nowrap;
-    text-shadow: 0 1px 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95);
+    background: rgba(5,8,15,.72); padding: 2px 10px; border-radius: 999px;
     transition: opacity .25s ease; }
-  .gem-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%;
-    transform: translate(-50%, -50%); background: #ffe9b8;
-    box-shadow: 0 0 6px rgba(0,0,0,.8); transition: opacity .25s ease; }
+  .gem-dot { position: absolute; left: 0; top: 0; will-change: transform, opacity;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #ffe9b8; transition: opacity .25s ease; }
+  #debug { position: fixed; left: 8px; right: 8px; bottom: 54px; z-index: 4;
+    direction: ltr; text-align: left; font: 11px/1.5 monospace; color: #9fe8a9;
+    background: rgba(0,0,0,.72); border-radius: 8px; padding: 6px 8px;
+    white-space: pre-wrap; word-break: break-all; display: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -45,6 +50,7 @@
 <body>
 <div id="scene"></div>
 <div id="labels"></div>
+<div id="debug"></div>
 <div class="overlay">
   <div>
     <h1>زمان بیکران</h1>
@@ -87,26 +93,53 @@ const GEM_RING_R = 1.68, GEM_RING_TOP = 0.16; // ring_4 centre radius / top face
 
 const IS_MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
 const TEX = params.get("tex") || ((IS_MOBILE || LITE) ? "1024" : "2048");
-const AA = params.get("aa") !== null ? params.get("aa") === "1" : (!LITE && !IS_MOBILE);
+const AA = params.get("aa") !== null ? params.get("aa") === "1" : !LITE;
 const container = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ antialias: AA, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1 : 2,
   params.get("pr") ? parseFloat(params.get("pr")) : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = IS_MOBILE ? 1.22 : 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05080f);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 100);
 
-// HDR environment light only, no other lights and no post effects
-new RGBELoader().load("assets/zaman-bikaran/studio.hdr", (tex) => {
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  scene.environment = tex;
+// HDR environment light only, no other lights and no post effects.
+// Mobile gets the smaller HDR; if it fails, a PMREM from a simple
+// warm studio scene takes over so the metal never goes black.
+let envState = "loading";
+function fallbackEnv() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0a0f1c);
+  const box = (color, intensity, x, y, z, w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m);
+  };
+  box(0xffb066, 14, -4, 5, 2.5, 5, 3);
+  box(0x6f9fff, 5, 5, 2, -4, 4, 2.5);
+  box(0xffd9a0, 7, 0.5, 7, -1, 6, 2);
+  box(0xffc890, 1.2, 1.5, 0.3, 7, 6, 3);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
   scene.environmentIntensity = 1.05;
-});
+  envState = "fallback-pmrem";
+}
+new RGBELoader().load(
+  IS_MOBILE ? "assets/zaman-bikaran/studio-mobile.hdr"
+            : "assets/zaman-bikaran/studio.hdr",
+  (tex) => {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    scene.environment = tex;
+    scene.environmentIntensity = 1.05;
+    envState = IS_MOBILE ? "hdr-256-ok" : "hdr-512-ok";
+  },
+  undefined,
+  () => fallbackEnv());
 
 // camera rig: drag to orbit, wheel / pinch distance via ?dist for tests
 const rig = { az: 38, el: 43, dist: 8.6, tx: 0, ty: 0.02, tz: 0 };
@@ -277,6 +310,39 @@ window.__stageB = {
   },
 };
 
+// adaptive quality: MSAA stays on, resolution steps down if FPS < 50
+const PR_TARGET = renderer.getPixelRatio();
+let lastAdapt = 0, adaptWarmup = performance.now() + 3500;
+function adaptQuality(now, s) {
+  if (!s || LITE || now < adaptWarmup || now - lastAdapt < 2000) return;
+  const pr = renderer.getPixelRatio();
+  if (s.fps < 50 && pr > 1) {
+    renderer.setPixelRatio(Math.max(1, +(pr - 0.25).toFixed(2)));
+    renderer.setSize(innerWidth, innerHeight);
+    lastAdapt = now;
+  } else if (s.fps > 58 && pr < PR_TARGET) {
+    renderer.setPixelRatio(Math.min(PR_TARGET, +(pr + 0.25).toFixed(2)));
+    renderer.setSize(innerWidth, innerHeight);
+    lastAdapt = now;
+  }
+}
+const DEBUG = params.get("debug") === "1";
+const debugEl = document.getElementById("debug");
+if (DEBUG) debugEl.style.display = "block";
+function gpuName() {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unknown";
+}
+function paintDebug(s) {
+  if (!DEBUG) return;
+  debugEl.textContent =
+    `model=${TEX === "1024" ? "mobile-1024" : "full-2048"} env=${envState} ` +
+    `gpu=${gpuName()} pr=${renderer.getPixelRatio()} aa=${AA ? "msaa" : "off"} ` +
+    `tone=ACES exposure=${renderer.toneMappingExposure} ` +
+    `colorSpace=${renderer.outputColorSpace} ` +
+    `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio}`;
+}
 let prev = performance.now();
 let totalFrames = 0;
 const _v = new THREE.Vector3();
@@ -293,6 +359,8 @@ function animate(now) {
     lastFpsPaint = now;
     const s = fpsStats();
     if (s) fpsEl.textContent = `FPS ${s.fps.toFixed(0)} · ${s.avgMs.toFixed(1)} ms`;
+    adaptQuality(now, s);
+    paintDebug(s);
   }
 
   if (parts.pointer) {
@@ -319,6 +387,7 @@ function animate(now) {
     }
     parts.pointer.rotation.y = THREE.MathUtils.degToRad(deg);
   }
+  renderer.render(scene, camera);
   if (gemsGroup && gemLabels.length) {
     // active gem = the front-most one; only it carries a bold label
     const camDir = camera.position.clone().setY(0).normalize();
@@ -338,16 +407,16 @@ function animate(now) {
     });
     spots.forEach((p, i) => {
       const { el, dot } = gemLabels[i];
-      dot.style.left = p.x + "px";
-      dot.style.top = p.y + "px";
+      dot.style.transform =
+        `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, -50%)`;
       dot.style.opacity = i === active ? "0" : (p.facing > 0 ? "0.85" : "0.25");
       if (i === active) {
         // beside its own gem, pushed outward from the model centre
         let dx = p.x - cx, dy = p.y - cy;
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
-        el.style.left = (p.x + dx * 54) + "px";
-        el.style.top = (p.y + dy * 40) + "px";
+        el.style.transform =
+          `translate3d(${Math.round(p.x + dx * 54)}px, ${Math.round(p.y + dy * 40)}px, 0) translate(-50%, -50%)`;
         el.style.opacity = "1";
       } else {
         el.style.opacity = "0";
@@ -355,7 +424,6 @@ function animate(now) {
     });
     window.__stageB.activeGem = active;
   }
-  renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
 </script>
