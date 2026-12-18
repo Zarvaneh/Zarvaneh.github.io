@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>زمان بیکران، مرحله د</title>
+<style>
+  @font-face { font-family: "Shabnam"; src: url("lib/Shabnam.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Shabnam"; src: url("lib/Shabnam-Bold.woff2") format("woff2"); font-weight: 700; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Shabnam", Tahoma, sans-serif; background: radial-gradient(120% 90% at 50% 38%, #101d38 0%, #070d1d 45%, #03050c 100%); color: #f2e4c4; min-height: 320vh; }
+  #scene { position: fixed; inset: 0; touch-action: none; cursor: grab; }
+  #scene:active { cursor: grabbing; }
+  #scene canvas { display: block; }
+  .overlay { position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: max(18px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom)); }
+  h1 { text-align: center; font-size: clamp(24px, 5vw, 40px); font-weight: 700; color: #e8c87e; }
+  .sub { text-align: center; margin-top: 4px; font-size: clamp(12px, 2.4vw, 15px); color: #a9b6cf; }
+  .bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  #fps { direction: ltr; font-size: 13px; color: #cdb87f; background: rgba(10,14,26,.55);
+    border: 1px solid rgba(232,200,126,.25); border-radius: 10px; padding: 6px 10px; }
+  .hint { font-size: 13px; color: #93a3c0; }
+  #loading { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center;
+    justify-content: center; background: #05080f; color: #e8c87e; font-size: 17px;
+    transition: opacity .5s ease; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+  .gem-label { position: absolute; left: 0; top: 0;
+    font-family: "Shabnam", Tahoma, sans-serif;
+    font-size: 14px; font-weight: 700; color: #ffe9b8; white-space: nowrap;
+    background: rgba(5,8,15,.72); padding: 2px 10px; border-radius: 999px;
+    transition: opacity .25s ease; }
+  .gem-dot { position: absolute; left: 0; top: 0;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #ffe9b8; }
+  #debug { position: fixed; left: 8px; right: 8px; top: 8px; z-index: 4;
+    direction: ltr; text-align: left; font: 11px/1.5 monospace; color: #9fe8a9;
+    background: rgba(0,0,0,.72); border-radius: 8px; padding: 6px 8px;
+    white-space: pre-wrap; word-break: break-all; display: none; pointer-events: none; }
+
+  #stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  #glow { position: fixed; left: 50%; top: 46%; width: 130vmin; height: 130vmin;
+    transform: translate(-50%,-50%); z-index: 0; pointer-events: none; border-radius: 50%;
+    background: radial-gradient(circle, rgba(232,200,126,.16) 0%, rgba(232,200,126,0) 62%);
+    transition: background 1.2s ease; }
+  #clockring { position: fixed; left: 50%; top: 46%; width: 165vmin; height: 165vmin;
+    transform: translate(-50%,-50%); z-index: 0; pointer-events: none; opacity: .13;
+    animation: ringspin 240s linear infinite; }
+  @keyframes ringspin { to { transform: translate(-50%,-50%) rotate(360deg); } }
+  #scene { z-index: 1; }
+  #menu { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px;
+    background: rgba(7,11,22,.6); border: 1px solid rgba(232,200,126,.3);
+    border-radius: 999px; padding: 7px 16px; touch-action: pan-x; }
+  #menu .dots { display: flex; gap: 7px; }
+  #menu button { width: 9px; height: 9px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(232,200,126,.35); padding: 0; }
+  #menu button.on { background: #ffe9b8; transform: scale(1.45); }
+  #menuName { font-size: 13px; font-weight: 700; color: #ffe9b8; white-space: nowrap; }
+  #card { position: fixed; left: 50%; bottom: max(64px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 24px); z-index: 5; width: min(92vw, 430px);
+    background: rgba(7,11,22,.82); border: 1px solid rgba(232,200,126,.35);
+    border-radius: 18px; padding: 16px 18px; opacity: 0; pointer-events: none;
+    transition: opacity .45s ease, transform .45s ease; }
+  #card.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #card h2 { font-size: 19px; color: #ffe9b8; margin-bottom: 6px; }
+  #card p { font-size: 14px; line-height: 1.9; color: #c6d2e8; }
+  #card a { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 700;
+    color: #0a0f1e; background: #e8c87e; border-radius: 999px; padding: 7px 20px;
+    text-decoration: none; }
+  #fog { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
+    background: radial-gradient(90% 70% at 50% 42%, rgba(190,210,240,.10) 0%, rgba(150,175,225,.34) 62%, rgba(12,20,42,.72) 100%);
+    transition: opacity .8s ease; }
+  #card { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    bottom: max(58px, calc(env(safe-area-inset-bottom) + 48px)); }
+  body.simple #fog { display: none; }
+  body.simple #card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "./lib/three.module.js",
+    "three/addons/": "./lib/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="stars"></canvas><div id="glow"></div><svg id="clockring" viewBox="0 0 1000 1000" fill="none" stroke="#e8c87e" stroke-width="3"><circle cx="500" cy="500" r="482"/><circle cx="500" cy="500" r="430"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(0 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(6 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(12 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(18 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(24 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(30 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(36 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(42 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(48 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(54 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(60 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(66 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(72 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(78 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(84 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(90 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(96 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(102 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(108 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(114 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(120 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(126 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(132 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(138 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(144 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(150 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(156 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(162 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(168 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(174 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(180 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(186 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(192 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(198 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(204 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(210 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(216 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(222 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(228 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(234 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(240 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(246 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(252 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(258 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(264 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(270 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(276 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(282 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(288 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(294 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(300 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(306 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(312 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(318 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(324 500 500)"/><line x1="500" y1="18" x2="500" y2="52" transform="rotate(330 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(336 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(342 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(348 500 500)"/><line x1="500" y1="18" x2="500" y2="36" transform="rotate(354 500 500)"/></svg><div id="scene"></div><div id="fog"></div><div id="card"><h2 id="cardName"></h2><p id="cardDesc"></p><a id="cardLink" href="#" target="_blank" rel="noopener">دیدن پروژه</a></div>
+<div id="labels"></div>
+<div id="debug"></div>
+<div class="overlay">
+  <div>
+    <h1>زمان بیکران</h1>
+    <p class="sub">مرحله د، اسکرول و پروژه‌ها</p>
+  </div>
+  <div class="bottom">
+    <p class="hint" id="hint">اسکرول کن</p>
+    <p id="fps">FPS —</p>
+  </div>
+</div>
+<div id="loading">در حال بارگذاری اسطرلاب...</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+
+const params = new URLSearchParams(location.search);
+const LITE = params.get("lite") === "1";
+const VIEW = params.get("view") || "hero";
+const NO_DOTS = params.get("nodots") === "1";
+const NO_ADAPT = params.get("noadapt") === "1";
+const NO_POST = params.get("nopost") === "1";
+const NO_GEM = params.get("nogem") === "1";
+
+const PROJECTS = await fetch("projects.json").then(r => r.json()).catch(() => []);
+const PROJECT_NAMES = PROJECTS.map(p => p.name);
+const GEM_COLORS = PROJECTS.map(p => parseInt(p.color.slice(1), 16));
+const RING_SPEED = { ring_1: 4.0, ring_2: -3.0, ring_3: 2.2, ring_4: -1.4 }; // deg/s
+const GEM_RING_R = 1.68, GEM_RING_TOP = 0.16; // ring_4 centre radius / top face
+
+const IS_MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
+const TEX = params.get("tex") || ((IS_MOBILE || LITE) ? "1024" : "2048");
+const AA = params.get("aa") !== null ? params.get("aa") === "1" : !LITE;
+const container = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ antialias: AA, alpha: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1 : 2,
+  params.get("pr") ? parseFloat(params.get("pr")) : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = IS_MOBILE ? 1.22 : 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = null; renderer.setClearColor(0x000000, 0);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 100);
+
+// HDR environment light only, no other lights and no post effects.
+// Mobile gets the smaller HDR; if it fails, a PMREM from a simple
+// warm studio scene takes over so the metal never goes black.
+let envState = "loading";
+function fallbackEnv() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0a0f1c);
+  const box = (color, intensity, x, y, z, w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m);
+  };
+  box(0xffb066, 14, -4, 5, 2.5, 5, 3);
+  box(0x6f9fff, 5, 5, 2, -4, 4, 2.5);
+  box(0xffd9a0, 7, 0.5, 7, -1, 6, 2);
+  box(0xffc890, 1.2, 1.5, 0.3, 7, 6, 3);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  scene.environmentIntensity = 1.05;
+  envState = "fallback-pmrem";
+}
+new RGBELoader().load(
+  IS_MOBILE ? "assets/zaman-bikaran/studio-mobile.hdr"
+            : "assets/zaman-bikaran/studio.hdr",
+  (tex) => {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    scene.environment = tex;
+    scene.environmentIntensity = 1.05;
+    envState = IS_MOBILE ? "hdr-256-ok" : "hdr-512-ok";
+  },
+  undefined,
+  () => fallbackEnv());
+
+// camera rig: drag to orbit, wheel / pinch distance via ?dist for tests
+const rig = { az: 38, el: 43, dist: 8.6, tx: 0, ty: 0.02, tz: 0 };
+const LOGO_RIG = { az: 4, el: 70, dist: 2.9, tx: 0, ty: 0.3, tz: 0 };
+let scrollP = params.get("p") !== null ? parseFloat(params.get("p")) : 0;
+let scrollTarget = scrollP;
+const userOrbit = { az: 0, el: 0 };
+function scrollProgress() {
+  if (params.get("p") !== null) return scrollTarget;
+  return Math.min(1, Math.max(0, scrollY / (innerHeight * 1.8)));
+}
+addEventListener("scroll", () => {
+  const p = scrollProgress();
+  if (p > 0) scrollTarget = p;
+}, { passive: true });
+let touchY = null;
+addEventListener("touchstart", (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchmove", (e) => {
+  if (touchY === null || params.get("p") !== null) return;
+  const y = e.touches[0].clientY;
+  const dy = touchY - y;
+  touchY = y;
+  if (scrollP < 0.98 || dy < 0) {
+    scrollTarget = Math.min(1, Math.max(0,
+      scrollTarget + dy / (innerHeight * 0.85)));
+    e.preventDefault();
+  }
+}, { passive: false });
+addEventListener("wheel", (e) => {
+  if (params.get("p") !== null) return;
+  scrollTarget = Math.min(1, Math.max(0,
+    scrollTarget + e.deltaY / (innerHeight * 1.1)));
+}, { passive: true });
+if (VIEW === "top") Object.assign(rig, { az: 12, el: 78, dist: 7.4 });
+if (VIEW === "close") Object.assign(rig, { az: 34, el: 38, dist: 3.1, tx: 0.62, ty: 0.22, tz: 0.78 });
+if (params.get("dist")) rig.dist = parseFloat(params.get("dist"));
+function frameCamera() {
+  const aspect = innerWidth / innerHeight;
+  const pp = Math.min(1, scrollP); const p = pp * pp * (3 - 2 * pp); // smoothstep
+  const L = (a, b) => a + (b - a) * p;
+  const fit = VIEW === "close" ? 1
+    : (aspect < 1 ? L(1.05, Math.min(1.52, 1.04 / Math.sqrt(aspect))) : 1);
+  const az = THREE.MathUtils.degToRad(L(LOGO_RIG.az, rig.az) + userOrbit.az * p);
+  const el = THREE.MathUtils.degToRad(
+    THREE.MathUtils.clamp(L(LOGO_RIG.el, rig.el) + userOrbit.el * p, 8, 85));
+  const gemF2 = Math.min(Math.max(scrollP - 1, 0), Math.max(PROJECTS.length - 1, 0));
+  const locked = scrollP > 0.9 ? Math.max(0, 1 - Math.abs(gemF2 - Math.round(gemF2)) * 1.5) : 0;
+  window.__locked = locked;
+  zoomP += (zoomTarget - zoomP) * 0.07;
+  const d = L(LOGO_RIG.dist, rig.dist) * fit * (1 - 0.15 * locked) * (1 - 0.42 * zoomP);
+  const tx = L(LOGO_RIG.tx, rig.tx) + zoomPos.x * zoomP * 0.75;
+  const ty = L(LOGO_RIG.ty, rig.ty) + zoomPos.y * zoomP * 0.75;
+  const tz = L(LOGO_RIG.tz, rig.tz) + zoomPos.z * zoomP * 0.75;
+  camera.position.set(
+    tx + d * Math.cos(el) * Math.sin(az),
+    ty + d * Math.sin(el),
+    tz + d * Math.cos(el) * Math.cos(az));
+  camera.lookAt(tx, ty, tz);
+}
+frameCamera();
+
+let dragging = false, px = 0, py = 0, tapX = 0, tapY = 0, tapT = 0;
+let zoomP = 0, zoomTarget = 0, zoomGem = -1; const zoomPos = { x: 0, y: 0.16, z: 0 };
+container.addEventListener("pointerdown", (e) => { dragging = scrollP > 0.9; px = e.clientX; py = e.clientY; tapX = e.clientX; tapY = e.clientY; tapT = performance.now(); });
+addEventListener("pointerup", () => dragging = false);
+addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  userOrbit.az -= (e.clientX - px) * 0.25;
+  userOrbit.el = THREE.MathUtils.clamp(userOrbit.el + (e.clientY - py) * 0.2, -30, 35);
+  px = e.clientX; py = e.clientY;
+  frameCamera();
+});
+// wheel is page scroll now: it drives the pull-back
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  frameCamera();
+});
+
+const parts = {};
+let gemsGroup = null;
+let fadeMats = [];
+let gemLabels = [];
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const loader = new GLTFLoader();
+const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
+
+Promise.all([
+  load(TEX === "1024" ? "assets/zaman-bikaran/astrolabe-mobile.glb"
+                        : "assets/zaman-bikaran/astrolabe.glb"),
+  load("assets/zaman-bikaran/gem.glb"),
+]).then(([astro, gem]) => {
+  scene.add(astro.scene);
+  for (const name of ["base_plate", "central_disc", "ring_1", "ring_2", "ring_3", "ring_4", "pointer"]) {
+    parts[name] = astro.scene.getObjectByName(name);
+  }
+  // logo engraved on the central disc: colour + normal + slight emissive
+  const texLoader = new THREE.TextureLoader();
+  const discMat = parts.central_disc.material;
+  const loadTex = (url, srgb) => {
+    const t = texLoader.load(url);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    t.center.set(0.5, 0.5);
+    t.rotation = Math.PI; // disc UVs put the image top at -Y
+    return t;
+  };
+  discMat.map = loadTex("assets/zaman-bikaran/logo-disc.jpg", true);
+  discMat.normalMap = loadTex("assets/zaman-bikaran/logo-disc-normal.jpg", false);
+  discMat.normalScale.setScalar(0.9);
+  discMat.emissiveMap = loadTex("assets/zaman-bikaran/logo-disc-emissive.jpg", true);
+  discMat.emissive.setHex(0xffc873);
+  discMat.emissiveIntensity = 0.35;
+  discMat.color.setHex(0xffffff);
+  discMat.metalness = 0.55;
+  discMat.roughness = 0.42;
+  discMat.envMapIntensity = 0.9;
+  discMat.needsUpdate = true;
+  // first scene: rings/base/gems fade in as the camera pulls back
+  fadeMats = [];
+  astro.scene.traverse((o) => {
+    if (!o.isMesh || o.name === "central_disc" || o.name === "pointer") return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (!fadeMats.includes(m)) fadeMats.push(m);
+  });
+  for (const m of fadeMats) m.transparent = true;
+  astro.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap"]) {
+        if (m[k]) m[k].anisotropy = maxAniso;
+      }
+      if (m.normalMap) m.normalScale.setScalar(1.6); // deepen the engraving
+      if (m.name.includes("brass") && m.name !== "central_disc_brass") {
+        // warm deep gold; disc has no colour map, so a deeper tint
+        // lands it on the same visual colour as the mapped brass
+        m.color.setHex(m.name === "central_disc_brass" ? 0xb98d55 : 0xecc98f);
+        m.envMapIntensity = m.name === "central_disc_brass" ? 0.35 : 0.95;
+        if (m.name === "central_disc_brass") m.metalness = 0.6;
+        m.roughness = m.name === "central_disc_brass" ? 0.75 : 1.02;
+      }
+    }
+  });
+
+  // gem repeated 8 times on ring_4, each stone gets its own material colour
+  gemsGroup = new THREE.Group();
+  gemsGroup.name = "gems";
+  const stoneProto = gem.scene.getObjectByName("gem_stone");
+  for (let i = 0; i < PROJECTS.length; i++) {
+    const g = gem.scene.clone(true);
+    const a = i * 2 * Math.PI / PROJECTS.length;
+    g.position.set(GEM_RING_R * Math.cos(a), GEM_RING_TOP, -GEM_RING_R * Math.sin(a));
+    const stone = g.getObjectByName("gem_stone");
+    stone.material = stoneProto.material.clone();
+    stone.material.color.setHex(GEM_COLORS[i]);
+    stone.material.emissive.setHex(GEM_COLORS[i]);
+    stone.material.emissiveIntensity = NO_GEM ? 0 : 0.38;
+    stone.material.roughness = NO_GEM ? 1 : 0.18;
+    stone.material.transparent = true;
+    fadeMats.push(stone.material);
+    if (NO_GEM) {
+      stone.material.emissive.setHex(0x000000);
+      stone.material.envMapIntensity = 0;
+      stone.material.metalness = 0;
+      if ("specularIntensity" in stone.material) stone.material.specularIntensity = 0;
+    }
+    gemsGroup.add(g);
+  }
+  scene.add(gemsGroup);
+  const labelsEl = document.getElementById("labels");
+  gemLabels = NO_DOTS ? [] : PROJECT_NAMES.map((name) => {
+    const dot = document.createElement("div");
+    dot.className = "gem-dot";
+    labelsEl.appendChild(dot);
+    const el = document.createElement("div");
+    el.className = "gem-label";
+    el.textContent = name;
+    labelsEl.appendChild(el);
+    return { el, dot };
+  });
+
+  document.getElementById("loading").classList.add("done");
+  window.__stageB.ready = true;
+}).catch((err) => {
+  document.getElementById("loading").textContent = "خطا در بارگذاری مدل";
+  console.error(err);
+});
+
+// pointer: one 6-degree tick every second, short easing with slight
+// overshoot. Timed on performance.now; stage ه swaps in the audio clock.
+const TICK_MS = 1000, TICK_DEG = 6, ANIM_MS = 190;
+let tickEpoch = performance.now();
+let tickCount = 0;
+let pointerDeg = 0;       // settled angle
+let animFrom = 0, animStart = -1;
+function easeOutBack(p, s = 1.35) {
+  const q = p - 1;
+  return 1 + (s + 1) * q * q * q + s * q * q;
+}
+document.addEventListener("visibilitychange", () => {
+  // pause while hidden; on return restart the second, no catch-up burst
+  tickEpoch = performance.now() - tickCount * TICK_MS;
+  animStart = -1;
+});
+
+// FPS meter: rolling frame times, long gaps (tab switch) excluded
+const frameMs = [];
+const fpsEl = document.getElementById("fps");
+let lastFpsPaint = 0;
+function fpsStats() {
+  if (frameMs.length < 10) return null;
+  const sorted = [...frameMs].sort((a, b) => a - b);
+  const avg = frameMs.reduce((s, v) => s + v, 0) / frameMs.length;
+  return {
+    fps: 1000 / avg,
+    avgMs: avg,
+    p95Ms: sorted[Math.floor(sorted.length * 0.95)],
+    frames: frameMs.length,
+    pixelRatio: renderer.getPixelRatio(),
+    size: [innerWidth, innerHeight],
+    lite: LITE,
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  };
+}
+window.__stageB = {
+  ready: false,
+  fps: fpsStats,
+  get tickCount() { return tickCount; },
+  get totalFrames() { return totalFrames; },
+  bench(n = 20) {
+    const gl = renderer.getContext();
+    paintStars(dt);
+  renderer.render(scene, camera); gl.finish();
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) renderer.render(scene, camera);
+    gl.finish();
+    return (performance.now() - t0) / n; // ms per frame, GPU/CPU submit+finish
+  },
+  get config() { return { lite: LITE, mobile: IS_MOBILE, tex: TEX, aa: AA,
+    pixelRatio: renderer.getPixelRatio() }; },
+  get pointerDeg() { return pointerDeg; },
+  setView(az, el, dist, tx = 0, ty = 0.12, tz = 0) {
+    Object.assign(rig, { az, el, dist, tx, ty, tz });
+    frameCamera();
+  },
+};
+
+// adaptive quality: MSAA stays on, resolution steps down if FPS < 50
+const PR_TARGET = renderer.getPixelRatio();
+let lastAdapt = 0, adaptWarmup = performance.now() + 3500;
+function adaptQuality(now, s) {
+  if (!s || LITE || NO_ADAPT || dragging || now < adaptWarmup || now - lastAdapt < 2000) return;
+  const pr = renderer.getPixelRatio();
+  if (s.fps < 50 && pr > 1) {
+    renderer.setPixelRatio(Math.max(1, +(pr - 0.25).toFixed(2)));
+    renderer.setSize(innerWidth, innerHeight);
+    lastAdapt = now;
+  } else if (s.fps > 58 && pr < PR_TARGET) {
+    renderer.setPixelRatio(Math.min(PR_TARGET, +(pr + 0.25).toFixed(2)));
+    renderer.setSize(innerWidth, innerHeight);
+    lastAdapt = now;
+  }
+}
+const DEBUG = params.get("debug") === "1";
+const debugEl = document.getElementById("debug");
+if (DEBUG) debugEl.style.display = "block";
+function gpuName() {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unknown";
+}
+function paintDebug(s) {
+  if (!DEBUG) return;
+  debugEl.textContent =
+    `model=${TEX === "1024" ? "mobile-1024" : "full-2048"} env=${envState} ` +
+    `gpu=${gpuName()} pr=${renderer.getPixelRatio()} aa=${AA ? "msaa" : "off"} ` +
+    `tone=ACES exposure=${renderer.toneMappingExposure} ` +
+    `colorSpace=${renderer.outputColorSpace} ` +
+    `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-d-6`;
+}
+let shownProject = -1;
+function updateProject(i) {
+  if (i === shownProject || !PROJECTS[i]) return;
+  shownProject = i;
+  const p = PROJECTS[i], card = document.getElementById("card");
+  document.getElementById("cardName").textContent = p.name;
+  document.getElementById("cardDesc").textContent = p.description;
+  document.getElementById("cardLink").href = p.link;
+  card.classList.toggle("open", scrollP > 0.9);
+  card.style.borderColor = p.color;
+  document.getElementById("glow").style.background =
+    `radial-gradient(circle, ${p.color}38 0%, ${p.color}00 62%)`;
+}
+// star/dust particles: separate light canvas, slow drift + scroll parallax
+const starCv = document.getElementById("stars"), starCtx = starCv.getContext("2d");
+let starCount = LITE ? 120 : 300;
+const stars = Array.from({ length: 300 }, () => ({
+  x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.3,
+  s: 0.15 + Math.random() * 0.5, d: 0.3 + Math.random() * 0.7 }));
+function sizeStars() { starCv.width = innerWidth; starCv.height = innerHeight; }
+sizeStars(); addEventListener("resize", sizeStars);
+let starT = 0;
+function paintStars(dt) {
+  starT += dt / 1000;
+  starCtx.clearRect(0, 0, starCv.width, starCv.height);
+  starCtx.fillStyle = "rgba(220,228,255,.75)";
+  for (let i = 0; i < starCount; i++) {
+    const st = stars[i];
+    const x = ((st.x + starT * 0.004 * st.s) % 1) * starCv.width;
+    const y = ((st.y + starT * 0.002 * st.s - scrollP * 0.03 * st.d) % 1 + 1) % 1 * starCv.height;
+    starCtx.globalAlpha = 0.25 + 0.55 * st.d;
+    starCtx.beginPath(); starCtx.arc(x, y, st.r, 0, 7); starCtx.fill();
+  }
+  starCtx.globalAlpha = 1;
+}
+let prev = performance.now();
+let totalFrames = 0;
+const _v = new THREE.Vector3();
+function animate(now) {
+  container.addEventListener("pointerup", (e) => {
+  if (performance.now() - tapT > 350) return;
+  if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 12) return;
+  if (!gemsGroup || scrollP < 0.9) return;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(
+    (e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const hits = ray.intersectObjects(gemsGroup.children, true);
+  if (!hits.length) { zoomTarget = 0; zoomGem = -1; return; }
+  let node = hits[0].object;
+  while (node.parent && node.parent !== gemsGroup) node = node.parent;
+  const i = gemsGroup.children.indexOf(node);
+  if (i < 0) return;
+  zoomGem = i; zoomTarget = 1;
+  updateProject(i);
+  node.getWorldPosition(_v);
+  zoomPos.x = _v.x; zoomPos.y = _v.y; zoomPos.z = _v.z;
+  const fogEl = document.getElementById("fog");
+  const sx = Math.round(e.clientX / innerWidth * 100), sy = Math.round(e.clientY / innerHeight * 100);
+  fogEl.style.background =
+    `radial-gradient(70% 55% at ${sx}% ${sy}%, ${PROJECTS[i].color}55 0%, rgba(150,175,225,.30) 45%, rgba(12,20,42,.72) 100%)`;
+});
+function animate(now) {
+  requestAnimationFrame(animate);
+  totalFrames++;
+  scrollP += (scrollTarget - scrollP) * 0.08;
+  if (Math.abs(scrollTarget - scrollP) < 0.0005) scrollP = scrollTarget;
+  frameCamera();
+  for (const m of fadeMats) m.opacity = 0.1 + 0.9 * Math.min(1, scrollP);
+  const hintEl = document.getElementById("hint");
+  if (hintEl) hintEl.textContent = scrollP < 0.85 ? "اسکرول کن" : "بچرخان و روی نگین بزن";
+  const dt = now - prev;
+  prev = now;
+  if (dt > 0 && dt < 250) {
+    frameMs.push(dt);
+    if (frameMs.length > 240) frameMs.shift();
+  }
+  if (now - lastFpsPaint > 500) {
+    lastFpsPaint = now;
+    const s = fpsStats();
+    if (s) fpsEl.textContent = `FPS ${s.fps.toFixed(0)} · ${s.avgMs.toFixed(1)} ms`;
+    adaptQuality(now, s);
+    if (s && s.fps < 45) { document.body.classList.add("simple");
+      if (starCount > 60) starCount = Math.max(60, starCount - 60); }
+    else if (s && s.fps > 55 && starCount < (LITE ? 120 : 300)) starCount += 30;
+    paintDebug(s);
+  }
+
+  if (parts.pointer) {
+    const dtSec = Math.min(dt, 100) / 1000;
+    for (const [name, speed] of Object.entries(RING_SPEED)) {
+      parts[name].rotation.y += THREE.MathUtils.degToRad(speed * dtSec * 0.35);
+    }
+    const fogEl = document.getElementById("fog");
+    if (fogEl) fogEl.style.opacity = zoomP.toFixed(2);
+    const cardEl = document.getElementById("card");
+    if (cardEl) cardEl.classList.toggle("open", zoomTarget > 0);
+    if (gemsGroup) gemsGroup.rotation.y = parts.ring_4.rotation.y;
+
+    // second ticks, clockwise seen from above
+    const due = Math.floor((now - tickEpoch) / TICK_MS);
+    if (due > tickCount) {
+      const steps = due - tickCount;
+      tickCount = due;
+      animFrom = pointerDeg;
+      pointerDeg -= TICK_DEG * steps;
+      animStart = now;
+    }
+    let deg = pointerDeg;
+    if (animStart >= 0) {
+      const p = Math.min(1, (now - animStart) / ANIM_MS);
+      deg = animFrom + (pointerDeg - animFrom) * easeOutBack(p);
+      if (p >= 1) animStart = -1;
+    }
+    parts.pointer.rotation.y = THREE.MathUtils.degToRad(deg);
+  }
+  paintStars(dt);
+  renderer.render(scene, camera);
+  if (gemsGroup && gemLabels.length) {
+    // active gem = the front-most one; only it carries a bold label
+    const camDir = camera.position.clone().setY(0).normalize();
+    const centre = new THREE.Vector3(0, 0.1, 0).project(camera);
+    const cx = (centre.x * 0.5 + 0.5) * innerWidth;
+    const cy = (-centre.y * 0.5 + 0.5) * innerHeight;
+    let active = Math.max(shownProject, 0), best = -2;
+    const spots = gemsGroup.children.map((g, i) => {
+      g.getWorldPosition(_v);
+      const facing = _v.clone().setY(0).normalize().dot(camDir);
+      if (facing > best) best = facing;
+      _v.y += 0.1;
+      _v.project(camera);
+      return { facing,
+        x: (_v.x * 0.5 + 0.5) * innerWidth,
+        y: (-_v.y * 0.5 + 0.5) * innerHeight };
+    });
+    spots.forEach((p, i) => {
+      const { el, dot } = gemLabels[i];
+      dot.style.transform =
+        `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, -50%)`;
+      dot.style.opacity = (i === active ? 0 : (p.facing > 0 ? 0.85 : 0.25) * Math.min(1, scrollP)).toFixed(2);
+      // project name written above its gem
+      el.style.transform =
+        `translate3d(${Math.round(p.x)}px, ${Math.round(p.y - 34)}px, 0) translate(-50%, -50%)`;
+      el.style.opacity = (p.facing > 0.15 ? Math.min(1, scrollP) : 0).toFixed(2);
+      el.style.fontWeight = i === active ? "700" : "400";
+    });
+    window.__stageB.activeGem = active;
+  }
+}
+container.addEventListener("pointerup", (e) => {
+  if (performance.now() - tapT > 350) return;
+  if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 12) return;
+  if (!gemsGroup || scrollP < 0.9) return;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(
+    (e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const hits = ray.intersectObjects(gemsGroup.children, true);
+  if (!hits.length) { zoomTarget = 0; zoomGem = -1; return; }
+  let node = hits[0].object;
+  while (node.parent && node.parent !== gemsGroup) node = node.parent;
+  const i = gemsGroup.children.indexOf(node);
+  if (i < 0) return;
+  zoomGem = i; zoomTarget = 1;
+  updateProject(i);
+  node.getWorldPosition(_v);
+  zoomPos.x = _v.x; zoomPos.y = _v.y; zoomPos.z = _v.z;
+  const fogEl = document.getElementById("fog");
+  const sx = Math.round(e.clientX / innerWidth * 100), sy = Math.round(e.clientY / innerHeight * 100);
+  fogEl.style.background =
+    `radial-gradient(70% 55% at ${sx}% ${sy}%, ${PROJECTS[i].color}55 0%, rgba(150,175,225,.30) 45%, rgba(12,20,42,.72) 100%)`;
+});
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
