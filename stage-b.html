@@ -27,14 +27,14 @@
     transition: opacity .5s ease; }
   #loading.done { opacity: 0; pointer-events: none; }
   #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
-  .gem-label { position: absolute; left: 0; top: 0; will-change: transform, opacity;
+  .gem-label { position: absolute; left: 0; top: 0;
     font-family: "Shabnam", Tahoma, sans-serif;
     font-size: 14px; font-weight: 700; color: #ffe9b8; white-space: nowrap;
     background: rgba(5,8,15,.72); padding: 2px 10px; border-radius: 999px;
     transition: opacity .25s ease; }
-  .gem-dot { position: absolute; left: 0; top: 0; will-change: transform, opacity;
+  .gem-dot { position: absolute; left: 0; top: 0;
     width: 7px; height: 7px; border-radius: 50%;
-    background: #ffe9b8; transition: opacity .25s ease; }
+    background: #ffe9b8; }
   #debug { position: fixed; left: 8px; right: 8px; bottom: 54px; z-index: 4;
     direction: ltr; text-align: left; font: 11px/1.5 monospace; color: #9fe8a9;
     background: rgba(0,0,0,.72); border-radius: 8px; padding: 6px 8px;
@@ -324,7 +324,7 @@ window.__stageB = {
 const PR_TARGET = renderer.getPixelRatio();
 let lastAdapt = 0, adaptWarmup = performance.now() + 3500;
 function adaptQuality(now, s) {
-  if (!s || LITE || NO_ADAPT || now < adaptWarmup || now - lastAdapt < 2000) return;
+  if (!s || LITE || NO_ADAPT || dragging || now < adaptWarmup || now - lastAdapt < 2000) return;
   const pr = renderer.getPixelRatio();
   if (s.fps < 50 && pr > 1) {
     renderer.setPixelRatio(Math.max(1, +(pr - 0.25).toFixed(2)));
@@ -352,7 +352,7 @@ function paintDebug(s) {
     `tone=ACES exposure=${renderer.toneMappingExposure} ` +
     `colorSpace=${renderer.outputColorSpace} ` +
     `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
-    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none`;
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none build=trail-fix-1`;
 }
 let prev = performance.now();
 let totalFrames = 0;
