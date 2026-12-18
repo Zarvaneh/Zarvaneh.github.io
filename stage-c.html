@@ -418,7 +418,7 @@ function paintDebug(s) {
     `tone=ACES exposure=${renderer.toneMappingExposure} ` +
     `colorSpace=${renderer.outputColorSpace} ` +
     `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
-    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-4`;
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-5`;
 }
 let prev = performance.now();
 let totalFrames = 0;
