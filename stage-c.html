@@ -250,7 +250,7 @@ Promise.all([
   discMat.normalScale.setScalar(0.9);
   discMat.emissiveMap = loadTex("assets/zaman-bikaran/logo-disc-emissive.jpg", true);
   discMat.emissive.setHex(0xffc873);
-  discMat.emissiveIntensity = 0.55;
+  discMat.emissiveIntensity = 0.35;
   discMat.color.setHex(0xffffff);
   discMat.metalness = 0.55;
   discMat.roughness = 0.42;
@@ -418,7 +418,7 @@ function paintDebug(s) {
     `tone=ACES exposure=${renderer.toneMappingExposure} ` +
     `colorSpace=${renderer.outputColorSpace} ` +
     `fps=${s ? s.fps.toFixed(0) : "-"} size=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} ` +
-    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-3`;
+    `flags=${[NO_DOTS && "nodots", NO_ADAPT && "noadapt", NO_POST && "nopost", NO_GEM && "nogem"].filter(Boolean).join(",") || "none"} post=none scroll=${scrollP.toFixed(2)} build=stage-c-4`;
 }
 let prev = performance.now();
 let totalFrames = 0;
