@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#04060a">
+<title>نمایشگاه سه‌بعدی مرسدس‑بنز</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="showroom3d.css">
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODE 2D — Photoreal studio fallback (used when WebGL is disabled)
+     ══════════════════════════════════════════════════════════════ -->
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <svg class="star" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M32 5.5 L25.6 28.2 L8 45.5 L32 38.6 L56 45.5 L38.4 28.2 Z" fill="currentColor"/>
+      </svg>
+      <div class="brand-text">
+        <b>Mercedes-AMG</b>
+        <span>GT 63 · SHOWROOM</span>
+      </div>
+    </div>
+    <span class="counter" id="chapterCounter">۰۱ / ۰۵</span>
+  </header>
+
+  <main id="stage" aria-label="نمایشگاه خودرو">
+    <div id="ambientBg" aria-hidden="true"></div>
+    <div id="vignette" aria-hidden="true"></div>
+
+    <div id="viewer">
+      <div id="frame">
+        <img class="layer" id="layer-front" src="car-front.jpg" alt="مرسدس‑AMG GT 63، نمای سه‌رخ جلو در استودیوی تیره" draggable="false">
+        <img class="layer" id="layer-side" src="car-side.jpg" alt="مرسدس‑AMG GT 63، نمای جانبی" draggable="false">
+        <img class="layer" id="layer-rear" src="car-rear.jpg" alt="مرسدس‑AMG GT 63، نمای سه‌رخ عقب" draggable="false">
+        <img class="layer" id="layer-doors" src="car-doors-open.jpg" alt="مرسدس‑AMG GT 63 با درب‌های فریم‌لس باز" draggable="false">
+        <img class="layer" id="layer-cabin" src="car-cabin.jpg" alt="کابین مرسدس‑AMG GT 63 از نمای راننده" draggable="false">
+        <img class="layer" id="layer-engine" src="car-engine.jpg" alt="پیشرانه ۴٫۰ لیتری V8 توئین‌توربو زیر کاپوت باز" draggable="false">
+        <div class="wash" id="ambientWash" aria-hidden="true"></div>
+
+        <div class="hotspots" data-view="front"></div>
+        <div class="hotspots" data-view="doors"></div>
+        <div class="hotspots" data-view="cabin"></div>
+        <div class="hotspots" data-view="engine"></div>
+      </div>
+    </div>
+
+    <div id="stageBottom">
+      <div id="angleHud" aria-label="زاویه نمای خودرو">
+        <div class="angle-labels">
+          <button type="button" data-angle="0">۳/۴ جلو</button>
+          <button type="button" data-angle="1">نمای جانبی</button>
+          <button type="button" data-angle="2">۳/۴ عقب</button>
+        </div>
+        <div class="angle-rail"><i id="angleFill"></i></div>
+      </div>
+      <p id="hint"></p>
+    </div>
+
+    <div id="flash" aria-hidden="true"></div>
+    <div id="callout" role="dialog" aria-live="polite"></div>
+  </main>
+
+  <div id="dock">
+    <div id="actions">
+      <button class="pill" id="btnDoors" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h11a2 2 0 0 1 2 2v15H5z"/><path d="M5 20.5V3.5"/><circle cx="15" cy="12.5" r="1" fill="currentColor" stroke="none"/></svg>
+        <span>باز کردن درب‌ها</span>
+      </button>
+      <button class="pill primary" id="btnCabin" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v6.3M4.6 16.4l5.6-3.1M19.4 16.4l-5.6-3.1"/></svg>
+        <span>ورود به کابین</span>
+      </button>
+      <button class="pill" id="btnEngine" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5h18"/><path d="M5 16.5V9l4.5-3.5h5L17 9h2v7.5"/><path d="M9.5 12.5h5"/></svg>
+        <span>نمای پیشرانه</span>
+      </button>
+      <button class="pill" id="btnSpin" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+        <span>گردش ۳۶۰°</span>
+      </button>
+    </div>
+
+    <p id="webglNote" role="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.2v.2"/></svg>
+      <span>WebGL در این WebView غیرفعال است؛ نمای استودیویی فعال شد. نمایش سه‌بعدی واقعی مدل‌های GLB در مرورگرهای استاندارد (کروم، سافاری، فایرفاکس) اجرا می‌شود.</span>
+    </p>
+
+    <section id="panel">
+      <div id="pills"></div>
+      <div id="card">
+        <div class="card-head">
+          <span id="chNum">۰۱</span>
+          <h2 id="chTitle"></h2>
+          <button id="btnCollapse" type="button" aria-label="جمع کردن توضیحات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+          </button>
+        </div>
+        <div id="cardBody">
+          <p id="chText"></p>
+          <div class="specs" id="chChips"></div>
+
+          <div class="ch-extra" id="extraDoors" hidden>
+            <button class="cta-btn" id="btnEnterCabin2" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+              ورود به کابین
+            </button>
+          </div>
+
+          <div class="ch-extra" id="extraPower" hidden>
+            <div class="stat-grid">
+              <div class="stat"><b>۵۸۵</b><span>اسب بخار</span></div>
+              <div class="stat"><b>۸۰۰</b><span>نیوتن‌متر</span></div>
+              <div class="stat"><b>۳٫۲</b><span>ثانیه تا ۱۰۰</span></div>
+              <div class="stat"><b>۳۱۵</b><span>کیلومتر بر ساعت</span></div>
+            </div>
+          </div>
+
+          <div class="ch-extra" id="extraConfig" hidden>
+            <div class="picker-row">
+              <div class="picker-label">رنگ بدنه<b id="paintName">مشکی ابسیدین</b></div>
+              <div class="swatch-row" id="paintRow"></div>
+            </div>
+            <div class="picker-row">
+              <div class="picker-label">نور محیطی<b id="ambName">آبی یخی</b></div>
+              <div class="swatch-row" id="ambRow"></div>
+            </div>
+            <a class="cta" href="prompt:درخواست تست درایو یا مشاوره خرید مرسدس بنز از دمو">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-8-8-4z"/></svg>
+              درخواست تست درایو / مشاوره خرید
+            </a>
+            <p class="cta-note" id="summaryNote"></p>
+          </div>
+
+          <div class="nav">
+            <button id="btnPrev" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              قبلی
+            </button>
+            <button id="btnNext" type="button">
+              بعدی
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODE 3D — WebGL showroom with real .glb Mercedes-Benz models
+     ══════════════════════════════════════════════════════════════ -->
+<div id="app3d">
+  <header id="topbar3d">
+    <div class="brand3">
+      <svg class="star" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M32 5.5 L25.6 28.2 L8 45.5 L32 38.6 L56 45.5 L38.4 28.2 Z" fill="currentColor"/>
+      </svg>
+      <div class="brand-text">
+        <b>Mercedes-Benz</b>
+        <span>3D SHOWROOM</span>
+      </div>
+    </div>
+
+    <nav id="modelRail" aria-label="انتخاب مدل مرسدس‑بنز"></nav>
+
+    <span id="chapterCounter3d" aria-live="polite">۰۱ / ۰۵</span>
+  </header>
+
+  <main id="stage3d" aria-label="نمایشگاه سه‌بعدی خودرو">
+    <canvas id="gl" tabindex="0" aria-label="مدل سه‌بعدی خودرو؛ برای گردش بکشید و برای زوم دو انگشت را باز کنید"></canvas>
+    <div id="vignette3d" aria-hidden="true"></div>
+
+    <div id="loading3d" role="status" aria-live="polite">
+      <span class="ring" aria-hidden="true"></span>
+      <span class="ltxt"><b id="loadingText3d">بارگذاری مدل سه‌بعدی</b><span id="loadingPct3d">۰٪</span></span>
+    </div>
+
+    <button id="exitCockpit3d" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l-4 4 4 4"/><path d="M10 12h11"/></svg>
+      خروج از کابین
+    </button>
+
+    <div id="viewBar3d" role="group" aria-label="زاویه دید">
+      <button type="button" data-preset="hero" class="on">۳/۴ جلو</button>
+      <button type="button" data-preset="side">نمای جانبی</button>
+      <button type="button" data-preset="rear">۳/۴ عقب</button>
+      <button type="button" data-preset="front">جلو</button>
+      <i class="sep" aria-hidden="true"></i>
+      <button type="button" id="btnSpinBar3d" class="spinbtn" aria-pressed="false" aria-label="گردش خودکار ۳۶۰ درجه">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+        <span>گردش ۳۶۰°</span>
+      </button>
+    </div>
+
+    <p id="hint3d"></p>
+    <div id="toast3d" role="status" aria-live="polite"></div>
+  </main>
+
+  <aside id="dock3d" aria-label="کنترل‌ها و توضیحات">
+    <div class="sheet-grip" aria-hidden="true"><i></i></div>
+
+    <div id="actions3d">
+      <button class="pill" id="btnDoors3d" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h11a2 2 0 0 1 2 2v15H5z"/><path d="M5 20.5V3.5"/><circle cx="15" cy="12.5" r="1" fill="currentColor" stroke="none"/></svg>
+        <span>باز کردن درب‌ها</span>
+      </button>
+      <button class="pill primary" id="btnCabin3d" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v6.3M4.6 16.4l5.6-3.1M19.4 16.4l-5.6-3.1"/></svg>
+        <span>ورود به کابین</span>
+      </button>
+      <button class="pill" id="btnLights3d" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5a6 6 0 0 1 0 11"/><path d="M16.5 4a9.5 9.5 0 0 1 0 16"/><path d="M5 8.5h4.5l3-3v13l-3-3H5z"/></svg>
+        <span>روشن کردن چراغ‌ها</span>
+      </button>
+      <button class="pill" id="btnSpin3d" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+        <span>گردش ۳۶۰°</span>
+      </button>
+    </div>
+
+    <section id="panel3d">
+      <div id="pills3d"></div>
+      <div id="card3d">
+        <div class="card-head3">
+          <span id="chNum3d">۰۱</span>
+          <h2 id="chTitle3d"></h2>
+          <button id="btnCollapse3d" type="button" aria-label="جمع کردن توضیحات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+          </button>
+        </div>
+        <div id="cardBody3d">
+          <p id="chText3d"></p>
+          <div class="specs" id="chChips3d"></div>
+
+          <div class="ch-extra" id="extraDoors3d" hidden>
+            <button class="cta-btn" id="btnEnterCabin3d" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+              ورود به کابین
+            </button>
+            <p class="extra-note" id="doorsNote3d"></p>
+          </div>
+
+          <div class="ch-extra" id="extraPower3d" hidden>
+            <div class="stat-grid">
+              <div class="stat"><b id="stHp3d">۵۸۵</b><span>اسب بخار</span></div>
+              <div class="stat"><b id="stNm3d">۸۰۰</b><span>نیوتن‌متر</span></div>
+              <div class="stat"><b id="stAcc3d">۳٫۶</b><span>ثانیه تا ۱۰۰</span></div>
+              <div class="stat"><b id="stVmax3d">۳۱۵</b><span>کیلومتر بر ساعت</span></div>
+            </div>
+          </div>
+
+          <div class="ch-extra" id="extraConfig3d" hidden>
+            <div class="picker-row">
+              <div class="picker-label">رنگ بدنه<b id="paintName3d">مشکی ابسیدین</b></div>
+              <div class="swatch-row" id="paintRow3d"></div>
+            </div>
+            <div class="picker-row">
+              <div class="picker-label">نور محیطی<b id="ambName3d">آبی یخی</b></div>
+              <div class="swatch-row" id="ambRow3d"></div>
+            </div>
+            <a class="cta" href="prompt:درخواست تست درایو یا مشاوره خرید مرسدس بنز از دمو">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-8-8-4z"/></svg>
+              درخواست تست درایو / مشاوره خرید
+            </a>
+            <p class="cta-note" id="summaryNote3d"></p>
+          </div>
+
+          <div class="nav3">
+            <button id="btnPrev3d" class="prev" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              قبلی
+            </button>
+            <button id="btnNext3d" class="next" type="button">
+              بعدی
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<!-- Loader for 2D fallback mode -->
+<div id="loader" role="status" aria-label="در حال آماده‌سازی نمایشگاه">
+  <div class="lwrap">
+    <svg class="lstar" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M32 5.5 L25.6 28.2 L8 45.5 L32 38.6 L56 45.5 L38.4 28.2 Z" fill="currentColor"/>
+    </svg>
+    <h1>Mercedes-AMG GT 63</h1>
+    <p class="sub">نمایشگاه استودیویی مرسدس‑AMG</p>
+    <div class="lbar"><i id="lbarFill"></i></div>
+    <p class="lstatus" id="lstatus">آماده‌سازی استودیو…</p>
+  </div>
+</div>
+
+<!-- Loader for 3D WebGL mode -->
+<div id="loader3d" role="status" aria-label="در حال آماده‌سازی نمایشگاه سه‌بعدی">
+  <div class="lwrap">
+    <svg class="lstar" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M32 5.5 L25.6 28.2 L8 45.5 L32 38.6 L56 45.5 L38.4 28.2 Z" fill="currentColor"/>
+    </svg>
+    <h1>Mercedes-Benz 3D Showroom</h1>
+    <p class="sub">نمایشگاه سه‌بعدی مدل‌های واقعی GLB</p>
+    <div class="lbar"><i id="lbarFill3d"></i></div>
+    <p class="lstatus" id="lstatus3d">آماده‌سازی استودیوی سه‌بعدی…</p>
+  </div>
+</div>
+
+<script src="bootstrap.js"></script>
+</body>
+</html>
