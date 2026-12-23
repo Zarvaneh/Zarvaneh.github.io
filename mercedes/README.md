@@ -51,10 +51,19 @@ Force the 2D studio fallback for testing: `index.html?2d=1`.
   (ceiling / wall limits) so it never clips through geometry. All geometry and textures are
   procedural/local — no external requests.
 - **Real planar-reflection floor**: polished dark epoxy floor rendered with a planar mirror pass —
-  the car, wheels, lights and background are reflected through a up to 1088px
-  half-float render target, softened by a two-pass Gaussian blur (slightly elongated vertically),
+  the car, wheels, lights and background are reflected through a render target (desktop up to
+  768px half-float; mobile a 320px unsigned-byte mirror), softened by a two-pass Gaussian blur,
   Fresnel-weighted and fading seamlessly into the horizon colour. The result reads like polished
   showroom stone with the real car mirrored beneath it.
+- **Mobile performance (v5)**: the showroom is tuned for phones — render-on-demand loop (0 GPU
+  work when idle), **lazy planar reflection** on touch devices (the mirror pass is skipped while you
+  drag/tween and refreshed once the camera settles, at 320px max), `devicePixelRatio` capped at
+  1.5 (2 on desktop), **static shadow map** (re-rendered only when the model, doors or lights
+  change; 1024 PCF on mobile, 1536 PCFSoft on desktop), smartphone gallery marble as a lighter
+  `MeshStandardMaterial`, baked static matrices for the whole room, headlight spotlights removed
+  from mobile shaders while off, opaque obsidian-glass panels instead of `backdrop-filter` on
+  touch screens, and an **automatic adaptive guard** that drops to lazy reflection + 1× DPR if
+  sustained interaction falls below ~22 FPS.
 - **Real HDRI lighting**: a CC0 studio HDRI (`assets/env.hdr`, Poly Haven “Studio Small 08”)
   graded into a moody dark studio (room dimmed to a low warm-neutral exposure, softbox highlights
   kept with a soft shoulder) is converted to a PMREM environment, so clearcoat paint, glass and

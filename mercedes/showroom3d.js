@@ -24,52 +24,25 @@
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   }
 
-  /* ───────────────────────── performance profile ─────────────────────────
-     Phones were rendering at pixelRatio 2, re-rendering the whole scene for
-     the blurred floor reflection every frame, and re-rendering the shadow
-     map every frame. Mobile now starts lighter and steps resolution down
-     (or back up) from measured FPS; desktop keeps the original quality. */
-  var perf = (function () {
-    var coarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
-    var mobile = coarse || ('ontouchstart' in window && Math.min(window.innerWidth, window.innerHeight) < 900);
-    var steps = [2, 1.8, 1.6, 1.4];
-    return {
-      mobile: mobile, steps: steps, step: 0,
-      pr: Math.min(window.devicePixelRatio || 1, steps[0]),
-      fps: 0, frames: 0, since: 0, good: 0, low: 0, frame: 0, warm: 2, dirty: true, idle: 0, sig: '',
-      debug: /[?&]debug=1/.test(window.location.search || '')
-    };
-  })();
-  function perfResetWindow(now) { perf.frames = 0; perf.since = now || performance.now(); }
-  function perfApply() {
-    perf.pr = Math.min(window.devicePixelRatio || 1, perf.steps[perf.step]);
-    if (renderer) { renderer.setPixelRatio(perf.pr); resizeRenderer(); }
-    perfResetWindow();
-  }
-  function perfAdapt(now) {
-    if (!perf.since) { perfResetWindow(now); return; }
-    perf.frames++;
-    var elapsed = now - perf.since;
-    if (elapsed < 1000) return;
-    perf.fps = Math.round(perf.frames * 10000 / elapsed) / 10;
-    perfResetWindow(now);
-    if (perf.warm > 0) { perf.warm--; return; }  /* shader compile / first frames */
-    if (perf.fps < 38 && perf.step < perf.steps.length - 1) {
-      /* quality first: only step down on sustained low FPS, never on a dip */
-      if (++perf.low >= 2) { perf.step++; perf.low = 0; perf.good = 0; perfApply(); }
-    } else if (perf.fps > 55 && perf.step > 0) {
-      perf.low = 0;
-      if (++perf.good >= 3) { perf.step--; perf.good = 0; perfApply(); }
-    } else { perf.good = 0; perf.low = 0; }
-    if (perf.debugEl) {
-      perf.debugEl.textContent = 'fps=' + perf.fps + ' pr=' + perf.pr.toFixed(2) +
-        ' mobile=' + (perf.mobile ? 1 : 0) +
-        ' refl=' + (floorReflect ? floorReflect.rt.width + 'x' + floorReflect.rt.height : '-') +
-        ' canvas=' + (renderer ? renderer.domElement.width + 'x' + renderer.domElement.height : '-');
-    }
-  }
+  /* ───────────────────── device tier (mobile-first performance) ───────────────────── */
+  var isMobile = false;
+  try { isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900; }
+  catch (e) { isMobile = window.innerWidth <= 900; }
 
-  function modelFile(cfg) { return cfg.file; }
+  var QUALITY = {
+    mobile: isMobile,
+    dprCap: isMobile ? 1.5 : 2,
+    antialias: !isMobile || (window.devicePixelRatio || 1) < 1.5,
+    /* desktop (dirty) or mobile (lazy): full planar mirror. Lazy = rendered only on settle. */
+    reflection: isMobile ? 'lazy' : 'dirty',
+    rtScale: isMobile ? 0.42 : 0.55,
+    rtMax: isMobile ? 320 : 768,
+    rtHalfFloat: !isMobile,
+    shadowSize: isMobile ? 1024 : 1536,
+    shadowType: isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap,
+    aniso: isMobile ? 2 : 8
+  };
+  var degraded = false;      // adaptive guard: weak GPU detected → lazy reflection + 1× DPR
 
   /* ───────────────────────── data ───────────────────────── */
 
@@ -577,9 +550,10 @@
           var pm = pmrem.fromEquirectangular(tex);
           envTexture = pm.texture;
           scene.environment = envTexture;
-          studio.envSource = 'hdri'; perf.dirty = true;
+          studio.envSource = 'hdri';
           try { tex.dispose(); } catch (e) {}
           if (current) applyPaintOnMaterials();
+          invalidate();
         } catch (e) {
           console.warn('[showroom3d] HDRI env failed — procedural studio kept', e);
         }
@@ -647,9 +621,11 @@
         '}'
       ].join('\n')
     });
-    var dome = new THREE.Mesh(new THREE.SphereGeometry(78, 48, 24), domeMat);
+    var dome = new THREE.Mesh(new THREE.SphereGeometry(78, 32, 16), domeMat);
     dome.renderOrder = -10;
     dome.frustumCulled = false;
+    dome.matrixAutoUpdate = false;
+    dome.updateMatrix();
     scene.add(dome);
     studio.dome = dome;
   }
@@ -658,7 +634,7 @@
 
   function buildReflectionFloor(floorTex) {
     var isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
-    var rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    var rtType = (isWebGL2 && QUALITY.rtHalfFloat) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     var rt = new THREE.WebGLRenderTarget(768, 480, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -792,12 +768,27 @@
     scene.add(mesh);
     studio.floorMesh = mesh;
 
+    /* mirror strength control: full when settled, faded while the camera is moving */
+    var baseReflect = 0.58;
+    var strength = 1, strengthTarget = 1;
+
+    function setStrength(k, instant) {
+      strengthTarget = k;
+      if (instant) { strength = k; uniforms.uReflect.value = baseReflect * k; }
+    }
+    function stepStrength(dt) {
+      if (Math.abs(strength - strengthTarget) > 0.002) {
+        strength += (strengthTarget - strength) * Math.min(1, (dt || 0.016) * 9);
+        uniforms.uReflect.value = baseReflect * strength;
+      }
+    }
+
     function resize() {
       var cw = renderer.domElement.width || 1280;
       var ch = renderer.domElement.height || 800;
-      var rw = clamp(Math.round(cw * 0.72), 320, 1088);
+      var rw = clamp(Math.round(cw * QUALITY.rtScale), 192, QUALITY.rtMax);
       var rh = Math.max(128, Math.round(rw * ch / Math.max(1, cw)));
-      if (rh > 1024) { rh = 1024; rw = Math.max(128, Math.round(rh * cw / Math.max(1, ch))); }
+      if (rh > QUALITY.rtMax) { rh = QUALITY.rtMax; rw = Math.max(160, Math.round(rh * cw / Math.max(1, ch))); }
       if (rt.width !== rw || rt.height !== rh) {
         rt.setSize(rw, rh);
         rtBlurA.setSize(rw, rh);
@@ -872,7 +863,7 @@
       mesh.visible = true;
     }
 
-    floorReflect = { mesh: mesh, material: mat, uniforms: uniforms, rt: rt, resize: resize, update: update };
+    floorReflect = { mesh: mesh, material: mat, uniforms: uniforms, rt: rt, resize: resize, update: update, setStrength: setStrength, stepStrength: stepStrength, isPlanar: true };
     resize();
   }
 
@@ -906,10 +897,12 @@
     /* —— multi-layer contact shadow: wide penumbra + tight core under the chassis —— */
     var shadowMatWide = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: 0.56, depthWrite: false, fog: false });
     var shadowWide = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 8.8), shadowMatWide);
-    shadowWide.rotation.x = -Math.PI / 2; shadowWide.position.y = 0.011; shadowWide.renderOrder = 1; scene.add(shadowWide);
+    shadowWide.rotation.x = -Math.PI / 2; shadowWide.position.y = 0.011; shadowWide.renderOrder = 1;
+    shadowWide.matrixAutoUpdate = false; shadowWide.updateMatrix(); scene.add(shadowWide);
     var shadowMatTight = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: 0.86, depthWrite: false, fog: false });
     var shadowTight = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 5.7), shadowMatTight);
-    shadowTight.rotation.x = -Math.PI / 2; shadowTight.position.y = 0.013; shadowTight.renderOrder = 2; scene.add(shadowTight);
+    shadowTight.rotation.x = -Math.PI / 2; shadowTight.position.y = 0.013; shadowTight.renderOrder = 2;
+    shadowTight.matrixAutoUpdate = false; shadowTight.updateMatrix(); scene.add(shadowTight);
 
     /* —— lights: warm museum skylight key + hemisphere bounce + warm wall rim —— */
     var hemi = new THREE.HemisphereLight(0xd9d0c4, 0x9c8870, 0.60);
@@ -918,7 +911,7 @@
     var key = new THREE.DirectionalLight(0xfff1e0, 1.42);
     key.position.set(2.9, 8.6, 3.9);
     key.castShadow = true;
-    key.shadow.mapSize.set(1536, 1536);
+    key.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
     key.shadow.camera.left = -4.4; key.shadow.camera.right = 4.4;
     key.shadow.camera.top = 4.4; key.shadow.camera.bottom = -4.4;
     key.shadow.camera.near = 1; key.shadow.camera.far = 30;
@@ -942,19 +935,13 @@
     for (var i = 0; i < 2; i++) {
       var hs = new THREE.SpotLight(0xfff1d6, 0, 20, 0.42, 0.7, 1.5);
       hs.target.position.set(0, 0.05, 9);
+      /* mobile: keep the headlight spots out of the shader entirely while they are off */
+      hs.visible = !isMobile;
       carRoot.add(hs); carRoot.add(hs.target);
       headSpots.push(hs);
     }
 
     applyStudioTheme();
-
-    /* gallery/studio never moves: freeze matrices so the renderer does not
-       recompute hundreds of transforms twice per frame (main + reflection) */
-    scene.traverse(function (o) {
-      if (o === carRoot) return;
-      o.matrixAutoUpdate = false;
-      o.updateMatrix();
-    });
   }
 
   /* ───────────────────── obsidian marble museum gallery ───────────────────── */
@@ -999,8 +986,8 @@
   function loadGalleryTextures() {
     if (!THREE.TextureLoader) return;
     var loader = new THREE.TextureLoader();
-    var aniso = 4;
-    try { aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    var aniso = QUALITY.aniso;
+    try { aniso = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     loader.load('assets/marble-wall.jpg', function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.MirroredRepeatWrapping;   // book-matched feature wall
@@ -1014,8 +1001,9 @@
       galMats.marble.bumpScale = 0.018;
       galMats.marble.color.setHex(0xffffff);
       galMats.marble.needsUpdate = true;
-      studio.marbleSource = 'texture'; perf.dirty = true;
-    }, undefined, function () { studio.marbleSource = 'flat'; });
+      studio.marbleSource = 'texture';
+      invalidate();
+    }, undefined, function () { studio.marbleSource = 'flat'; invalidate(); });
     loader.load('assets/concrete-wall.jpg', function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1024,8 +1012,9 @@
       galMats.concrete.map = tex; galMats.concrete.needsUpdate = true;
       galMats.concreteLight.map = tex; galMats.concreteLight.needsUpdate = true;
       galMats.panel.map = tex; galMats.panel.needsUpdate = true;
-      studio.concreteSource = 'texture'; perf.dirty = true;
-    }, undefined, function () { studio.concreteSource = 'flat'; });
+      studio.concreteSource = 'texture';
+      invalidate();
+    }, undefined, function () { studio.concreteSource = 'flat'; invalidate(); });
   }
 
   function buildGallery() {
@@ -1038,11 +1027,14 @@
     var concreteLight = new THREE.MeshStandardMaterial({ color: 0xd2cdc3, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.24 });
     var panel = new THREE.MeshStandardMaterial({ color: 0x625d57, roughness: 0.52, metalness: 0.30, envMapIntensity: 0.45 });
     var bronze = new THREE.MeshStandardMaterial({ color: 0x171512, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.55 });
-    var marble = new THREE.MeshPhysicalMaterial({
-      color: 0x1d1d1c, roughness: 0.26, metalness: 0.0,
-      clearcoat: 0.60, clearcoatRoughness: 0.20, reflectivity: 0.55,
-      envMapIntensity: 0.22, specularIntensity: 1.0
-    });
+    /* mobile: sleek MeshStandardMaterial (no clearcoat fragment cost) — near-identical obsidian look */
+    var marble = isMobile
+      ? new THREE.MeshStandardMaterial({ color: 0x1d1d1c, roughness: 0.24, metalness: 0.10, envMapIntensity: 0.35 })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x1d1d1c, roughness: 0.26, metalness: 0.0,
+          clearcoat: 0.60, clearcoatRoughness: 0.20, reflectivity: 0.55,
+          envMapIntensity: 0.22, specularIntensity: 1.0
+        });
     galMats = { concrete: concrete, concreteLight: concreteLight, panel: panel, bronze: bronze, marble: marble };
 
     coveStripMat = new THREE.MeshBasicMaterial({ color: 0xffe6c4, toneMapped: true, side: THREE.DoubleSide, fog: false });
@@ -1230,6 +1222,10 @@
       wE.position.set(CO.x1 - 0.02, C + h / 2 + 0.02, cmz); wE.rotation.y = -Math.PI / 2; g.add(wE);
     })();
 
+    /* every gallery mesh is static: bake its local matrix and stop per-frame matrix churn */
+    g.traverse(function (o) { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    g.updateMatrixWorld(true);
+
     loadGalleryTextures();
   }
 
@@ -1260,22 +1256,28 @@
       coveWashMat.color.copy(new THREE.Color().setRGB(0.13, 0.092, 0.050)
         .lerp(new THREE.Color().setRGB(acc.r * 0.22, acc.g * 0.22, acc.b * 0.22), kTint));
     }
+    invalidate();
   }
 
   function initRenderer() {
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: QUALITY.antialias,
+      alpha: true,
+      stencil: false,
+      powerPreference: 'high-performance'
+    });
     if (!renderer || !renderer.getContext()) throw new Error('WebGL context unavailable');
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    /* scene is static except doors/model swaps: render the shadow map on
-       demand instead of every frame (needsUpdate set at those moments) */
+    renderer.shadowMap.type = QUALITY.shadowType;
+    /* static shadow map: re-rendered only when the model, doors or lights change */
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    renderer.setPixelRatio(perf.pr);
+    applyDPR();
 
     scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x100e0c, 0.016);
@@ -1311,7 +1313,9 @@
       updateViewBar();
       hideHintSoon();
     });
-    canvas.addEventListener('wheel', function () { cancelTween(); }, { capture: true, passive: true });
+    // every orbit/dolly change wakes the render-on-demand loop
+    controls.addEventListener('change', wake);
+    canvas.addEventListener('wheel', function () { cancelTween(); wake(); }, { capture: true, passive: true });
 
     canvas.addEventListener('webglcontextlost', function (ev) {
       ev.preventDefault();
@@ -1324,14 +1328,32 @@
         if (studio.envSource === 'hdri') { loadHDRIEnv(); }
         else if (pmrem) { envTexture = pmrem.fromScene(buildEnvScene(), 0.035).texture; scene.environment = envTexture; }
       } catch (e) {}
-      renderer.shadowMap.needsUpdate = true;
+      /* re-upload gallery textures + re-bake the static shadow map + re-render the mirror */
+      try {
+        if (galMats) {
+          ['marble', 'concrete', 'concreteLight', 'panel'].forEach(function (k) {
+            var m = galMats[k]; if (!m) return;
+            if (m.map) m.map.needsUpdate = true;
+            if (m.bumpMap) m.bumpMap.needsUpdate = true;
+            m.needsUpdate = true;
+          });
+        }
+      } catch (e) {}
+      if (renderer) renderer.shadowMap.needsUpdate = true;
       if (current) { applyLights(); applyPaintOnMaterials(); }
+      invalidate();
     });
 
     resizeRenderer();
   }
 
   /* ───────────────────────── sizing & camera fit ───────────────────────── */
+
+  function applyDPR() {
+    if (!renderer) return;
+    var cap = degraded ? Math.min(1, QUALITY.dprCap) : QUALITY.dprCap;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+  }
 
   var isWideMq = window.matchMedia('(min-width:900px),(orientation:landscape) and (min-width:700px)');
   function isWide() { return isWideMq.matches; }
@@ -1379,7 +1401,6 @@
   }
 
   function resizeRenderer() {
-    perf.dirty = true;
     var w = stage.clientWidth || 360;
     var h = stage.clientHeight || 480;
     renderer.setSize(w, h, false);
@@ -1388,6 +1409,7 @@
     var fr = computeFrame();
     frameOffset.x = fr.cx; frameOffset.y = fr.cy;
     applyViewOffset();
+    invalidate();
   }
 
   var _fitF = new THREE.Vector3(), _fitR = new THREE.Vector3(), _fitU = new THREE.Vector3(), _fitUp = new THREE.Vector3(0, 1, 0);
@@ -1472,6 +1494,7 @@
       controls.enabled = true;
       flyTo(pos, target, baseFov(), opts.dur || 1050, opts.onDone || null, opts.arc || 0);
     }
+    invalidate({ reflect: false });
   }
 
   function flyTo(pos, target, fov, dur, onDone, arcUp) {
@@ -1481,6 +1504,7 @@
       p1: pos.clone(), t1: target.clone(), f1: fov,
       start: performance.now(), dur: dur || 900, onDone: onDone || null, arc: arcUp || 0
     };
+    wake();
   }
 
   function cancelTween() { tween = null; }
@@ -1497,6 +1521,7 @@
     camera.lookAt(tw.t1);
     if (tw.onDone) tw.onDone();
     if (!state.inCockpit) { controls.enabled = true; controls.update(); }
+    wake();
   }
 
   /* ───────────────────────── cockpit look ───────────────────────── */
@@ -1513,6 +1538,7 @@
     camera.position.copy(pos);
     camera.lookAt(pos.clone().add(dir));
     controls.target.copy(pos.clone().add(dir));
+    invalidate({ reflect: false });
   }
 
   function enterCockpit(instant) {
@@ -1536,6 +1562,7 @@
     updateActionButtons();
     updateViewBar();
     updateHint();
+    invalidate({ reflect: false });
   }
 
   function exitCockpit(instant, thenPreset) {
@@ -1562,6 +1589,7 @@
     }
     updateActionButtons();
     updateHint();
+    invalidate({ reflect: false });
   }
 
   /* ───────────────────────── model loading ───────────────────────── */
@@ -1589,7 +1617,7 @@
 
     return new Promise(function (resolve, reject) {
       if (!gltfLoader) gltfLoader = makeLoader();
-      gltfLoader.load(modelFile(cfg), function (gltf) {
+      gltfLoader.load(cfg.file, function (gltf) {
         resolve(gltf);
       }, function (ev) {
         if (token !== loadTokens) return;
@@ -1848,22 +1876,20 @@
     applyLights();
     if (doorState) { doorState.open = 0; doorState.target = 0; doorState.left.rotation.y = 0; doorState.right.rotation.y = 0; }
 
-    // make sure matrices updated after door re-parenting
+    // make sure matrices updated after door re-parenting, then freeze the static car body
     carRoot.updateMatrixWorld(true);
-    carRoot.traverse(function (o) {
-      if (doorState && (o === doorState.left || o === doorState.right)) return;
-      o.matrixAutoUpdate = false;
-      o.updateMatrix();
-    });
-    if (renderer) renderer.shadowMap.needsUpdate = true;
-    perf.warm = Math.max(perf.warm, 1); perfResetWindow();
+    wrapper.traverse(function (o) { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    wrapper.updateMatrixWorld(true);
+
+    // a new model means a new shadow map + a fresh floor reflection
+    renderer.shadowMap.needsUpdate = true;
+    invalidate();
     return rt;
   }
 
   /* ───────────────────────── paint / lights / theme ───────────────────────── */
 
   function applyPaintOnMaterials() {
-    perf.dirty = true;
     if (!current) return;
     var p = PAINTS[state.paint];
     var col = new THREE.Color(p.hex);
@@ -1876,6 +1902,7 @@
       m.envMapIntensity = (p.env || 1.25) * (state.lightsOn ? 1.05 : 1.0);
       m.needsUpdate = true;
     });
+    invalidate();
   }
 
   function applyLights() {
@@ -1883,16 +1910,14 @@
       current.lightMats.forEach(function (lm) {
         lm.mat.emissiveIntensity = state.lightsOn ? (lm.group === 'front' ? 2.4 : lm.group === 'rear' ? 1.4 : 1.1) : 0;
       });
-      current.glows.forEach(function (g) {
-        g.material.opacity = state.lightsOn ? 0.9 : 0;
-        g.visible = !!state.lightsOn;
-      });
+      current.glows.forEach(function (g) { g.material.opacity = state.lightsOn ? 0.9 : 0; });
     }
     headSpots.forEach(function (s) {
       s.intensity = state.lightsOn ? 55 : 0;
-      s.visible = !!state.lightsOn;
+      if (isMobile) s.visible = !!state.lightsOn;   // keep the shader light-count low while headlights are off
     });
-    perf.dirty = true;
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+    invalidate();
     updateActionButtons();
   }
 
@@ -1905,7 +1930,6 @@
   }
 
   function setTheme(i) {
-    perf.dirty = true;
     var a = AMBIENTS[clamp(i, 0, AMBIENTS.length - 1)];
     html.style.setProperty('--accent', a.css);
     html.style.setProperty('--accent-soft', hexToRgba(a.css, 0.24));
@@ -1944,6 +1968,7 @@
     if (!current || !current.doors) return false;
     current.doors.target = on ? 1 : 0;
     updateActionButtons();
+    invalidate();
     return true;
   }
 
@@ -1964,7 +1989,7 @@
     state.spin = !!on && !state.inCockpit;
     controls.autoRotate = state.spin;
     updateActionButtons();
-    if (state.spin) { state.preset = null; updateViewBar(); }
+    if (state.spin) { state.preset = null; updateViewBar(); wake(); }
   }
   function toggleSpin() {
     if (state.inCockpit) { exitCockpit(false, 'hero'); }
@@ -2383,14 +2408,106 @@
     if (p.y > maxY) p.y = maxY;
   }
 
-  /* ───────────────────────── main loop ───────────────────────── */
+  /* ───────────────────────── main loop (render-on-demand) ───────────────────────── */
+
+  var rafId = 0, inTick = false, needRender = true, reflectDirty = true;
+  var lastCamSig = '', lastCamAt = 0, settleTimer = null, drawnFrames = 0;
+  var perf = { acc: 0, n: 0, prev: 0 };
+
+  function camSig() {
+    if (!camera) return '';
+    var e = camera.matrixWorld.elements;
+    return e[0].toFixed(4) + ',' + e[1].toFixed(4) + ',' + e[2].toFixed(4) + ',' +
+      e[4].toFixed(4) + ',' + e[5].toFixed(4) + ',' + e[6].toFixed(4) + ',' +
+      e[12].toFixed(4) + ',' + e[13].toFixed(4) + ',' + e[14].toFixed(4) + ',' + camera.fov.toFixed(3);
+  }
+
+  /* wake the loop: runs only while something is moving/changing, then sleeps (0 rAF, 0 GPU, 0 battery) */
+  function wake() {
+    needRender = true;
+    if (!rafId && !inTick && renderer && camera) {
+      clockLast = performance.now();
+      perf.prev = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function invalidate(opts) {
+    needRender = true;
+    if (!opts || opts.reflect !== false) reflectDirty = true;
+    wake();
+  }
+
+  /* adaptive quality guard: if sustained interaction drops below ~22 FPS, switch the
+     planar mirror to lazy mode (refreshed only on settle), shrink its RT and lower DPR
+     so weak laptops/phones stay fluid. */
+  function degradeQuality() {
+    if (degraded) return;
+    degraded = true;
+    QUALITY.reflection = 'lazy';
+    QUALITY.dprCap = Math.min(QUALITY.dprCap, 1);
+    QUALITY.rtScale = Math.min(QUALITY.rtScale, 0.30);
+    QUALITY.rtMax = Math.min(QUALITY.rtMax, 384);
+    applyDPR();
+    resizeRenderer();
+    invalidate();
+    try { console.info('[showroom3d] adaptive quality: lazy reflection + 1× DPR'); } catch (e) {}
+  }
+
+  function monitorPerf(now) {
+    if (degraded || drawnFrames < 24) { perf.prev = now; return; }
+    if (perf.prev) {
+      var dt = now - perf.prev;
+      if (dt > 4 && dt < 250) { perf.acc += dt; perf.n++; }
+    }
+    perf.prev = now;
+    if (perf.n >= 36) {
+      var avg = perf.acc / perf.n;
+      perf.acc = 0; perf.n = 0;
+      if (avg > 45) degradeQuality();
+    }
+  }
+
+  function drawFrame(now, moving, dt) {
+    camera.updateMatrixWorld();
+    var sig = camSig();
+    var camMoved = sig !== lastCamSig;
+    if (camMoved) { lastCamSig = sig; lastCamAt = now; }
+
+    if (floorReflect) {
+      floorReflect.stepStrength(dt || 0.016);
+      if (QUALITY.reflection === 'dirty') {
+        /* desktop: crisp mirror re-rendered only when the camera or scene changed */
+        if (camMoved || reflectDirty) {
+          floorReflect.update(renderer, scene, camera);
+          reflectDirty = false;
+        }
+        floorReflect.setStrength(1, true);
+      } else {
+        /* mobile / adaptive (lazy): never pay for the mirror pass mid-drag or mid-tween.
+           Gloss fades down while moving, then one low-res refresh lands when the camera settles. */
+        if (!moving && (now - lastCamAt) > 70 && reflectDirty) {
+          floorReflect.update(renderer, scene, camera);
+          reflectDirty = false;
+        }
+        if (!moving && !reflectDirty) floorReflect.setStrength(1, true);
+        else floorReflect.setStrength(degraded ? 0.5 : 0.34, false);
+      }
+    }
+
+    renderer.render(scene, camera);
+    drawnFrames++;
+    needRender = false;
+  }
 
   function tick() {
-    requestAnimationFrame(tick);
+    rafId = 0;
+    inTick = true;
     var now = performance.now();
     var rawDt = Math.min(0.3, (now - clockLast) / 1000);
     clockLast = now;
 
+    var moving = false;
     if (tween) {
       var k = clamp((now - tween.start) / tween.dur, 0, 1);
       var e = easeInOut(k);
@@ -2401,67 +2518,46 @@
       camera.updateProjectionMatrix();
       camera.lookAt(controls.target);
       if (k >= 1) finishTween();
+      else moving = true;
     } else if (!state.inCockpit && controls.enabled) {
       keepCameraInGallery();
-      controls.update();
+      if (controls.update()) moving = true;
     }
 
     // doors animation (wall-clock based so it lasts ~1.2s even at low frame rates)
     if (current && current.doors) {
       var d = current.doors;
       if (Math.abs(d.target - d.open) > 0.0005) {
-        perf.dirty = true;
-        renderer.shadowMap.needsUpdate = true;
+        moving = true;
         d.open += (d.target - d.open) * Math.min(1, rawDt * 3.4);
         if (Math.abs(d.target - d.open) < 0.004) d.open = d.target;
         var ang = d.open * d.maxAngle;
         d.left.rotation.y = -ang;
         d.right.rotation.y = ang;
+        renderer.shadowMap.needsUpdate = true;   // moving door → refresh the shadow map this frame
       }
     }
 
-    if (current && !state.paused) {
-      var doorsMoving = !!(current.doors && Math.abs(current.doors.target - current.doors.open) > 0.0005);
-      var sig = camera.position.x.toFixed(4) + ',' + camera.position.y.toFixed(4) + ',' +
-        camera.position.z.toFixed(4) + ',' + camera.quaternion.x.toFixed(4) + ',' +
-        camera.quaternion.y.toFixed(4) + ',' + camera.quaternion.z.toFixed(4) + ',' +
-        camera.quaternion.w.toFixed(4) + ',' + camera.fov.toFixed(2);
-      var moving = !!tween || state.spin || doorsMoving || sig !== perf.sig;
-      if (!moving && !perf.dirty) {
-        /* idle: skip the render entirely instead of heating the phone at
-           60fps on a static frame; any camera/paint/light/model change
-           sets dirty or moves the camera and rendering resumes at once */
-        perf.idle++;
-        if (perf.debugEl && perf.idle === 1) {
-          perf.debugEl.textContent = 'fps=idle pr=' + perf.pr.toFixed(2) + ' mobile=' + (perf.mobile ? 1 : 0);
-        }
-        return;
-      }
-      if (perf.idle > 30) perfResetWindow(now);
-      perf.idle = 0;
-      perf.sig = sig;
-      perf.dirty = false;
-      perfAdapt(now);
-      /* the reflection is blurred, so on phones refresh it every 2nd-4th
-         frame (by perf step) instead of re-rendering the scene twice */
-      var reflEvery = perf.mobile ? (perf.step >= 3 ? 3 : 2) : 1;
-      if (floorReflect && (perf.frame++ % reflEvery === 0)) {
-        camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera);
-      }
-      renderer.render(scene, camera);
+    if (moving) needRender = true;
+
+    if (current && !state.paused && needRender) {
+      monitorPerf(now);
+      drawFrame(now, moving, rawDt);
+    } else {
+      perf.prev = 0;
+    }
+
+    inTick = false;
+    if ((moving || (needRender && current && !state.paused)) && !rafId) rafId = requestAnimationFrame(tick);
+    else if (!moving && current && QUALITY.reflection === 'lazy' && reflectDirty && !settleTimer) {
+      // camera settled: one last wake-up refreshes the low-res mirror and stops again
+      settleTimer = setTimeout(function () { settleTimer = null; wake(); }, 120);
     }
   }
 
   /* ───────────────────────── init ───────────────────────── */
 
   function init() {
-    if (perf.debug) {
-      perf.debugEl = document.createElement('div');
-      perf.debugEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:200;direction:ltr;' +
-        'font:11px monospace;color:#8f8;background:rgba(0,0,0,.65);padding:3px 7px;border-radius:6px;pointer-events:none';
-      perf.debugEl.textContent = 'fps=-';
-      document.body.appendChild(perf.debugEl);
-    }
     initRenderer();
     buildStudio();
 
@@ -2497,7 +2593,7 @@
     setIntroProgress(0.08, 'آماده‌سازی استودیوی سه‌بعدی…');
     var cfg = MODELS[findBy(MODELS, state.modelId)];
     if (!gltfLoader) gltfLoader = makeLoader();
-    gltfLoader.load(modelFile(cfg), function (gltf) {
+    gltfLoader.load(cfg.file, function (gltf) {
       state.loading = true;
       showLoading('بارگذاری ' + cfg.fa, 0);
       var rt = setupModel(cfg, gltf.scene);
@@ -2511,7 +2607,7 @@
       updateActionButtons();
       setIntroProgress(1, 'خوش آمدید');
       setTimeout(finishIntro, 260);
-      tick();
+      wake();
     }, function (ev) {
       var p = ev && ev.total ? ev.loaded / ev.total : 0.4;
       setIntroProgress(0.1 + p * 0.85, 'بارگذاری ' + cfg.fa + ' — ' + faDigits(Math.round(p * 100)) + '٪');
@@ -2533,10 +2629,18 @@
     get tween() { return tween; },
     get envSource() { return studio.envSource; },
     get floorReflect() { return floorReflect; },
-    get perf() { return perf; },
     get gallery() { return studio.gallery; },
     get room() { return ROOM; },
     get textures() { return { marble: studio.marbleSource, concrete: studio.concreteSource }; },
+    get isMobile() { return isMobile; },
+    get quality() { return QUALITY; },
+    get degraded() { return degraded; },
+    get drawnFrames() { return drawnFrames; },
+    get needRender() { return needRender; },
+    get rafPending() { return !!rafId; },
+    degradeQuality: degradeQuality,
+    invalidate: invalidate,
+    wake: wake,
     selectModel: selectModel,
     goChapter: goChapter,
     applyPreset: applyPreset,
@@ -2551,11 +2655,21 @@
     setTourOpen: setTourOpen,
     renderModelCard: renderModelCard,
     pauseRender: function () { state.paused = true; },
-    resumeRender: function () { state.paused = false; },
+    resumeRender: function () { state.paused = false; wake(); },
+    /* test hook: exactly one frame of the active-interaction path (drag / tween) */
+    drawActive: function () { if (current) drawFrame(performance.now(), true, 0.016); },
     renderOnce: function () {
       if (!current) return;
-      if (floorReflect) { camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera); }
+      camera.updateMatrixWorld();
+      lastCamSig = camSig(); lastCamAt = performance.now();
+      if (floorReflect) {
+        floorReflect.update(renderer, scene, camera);
+        floorReflect.setStrength(1, true);
+        reflectDirty = false;
+      }
       renderer.render(scene, camera);
+      drawnFrames++;
+      needRender = false;
     }
   };
 
