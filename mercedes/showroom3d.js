@@ -32,11 +32,11 @@
   var perf = (function () {
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
     var mobile = coarse || ('ontouchstart' in window && Math.min(window.innerWidth, window.innerHeight) < 900);
-    var steps = mobile ? [1.35, 1.2, 1.05, 1] : [2, 1.75, 1.5, 1.25];
+    var steps = [2, 1.8, 1.6, 1.4];
     return {
       mobile: mobile, steps: steps, step: 0,
       pr: Math.min(window.devicePixelRatio || 1, steps[0]),
-      fps: 0, frames: 0, since: 0, good: 0, frame: 0, warm: 2, dirty: true, idle: 0, sig: '',
+      fps: 0, frames: 0, since: 0, good: 0, low: 0, frame: 0, warm: 2, dirty: true, idle: 0, sig: '',
       debug: /[?&]debug=1/.test(window.location.search || '')
     };
   })();
@@ -54,11 +54,13 @@
     perf.fps = Math.round(perf.frames * 10000 / elapsed) / 10;
     perfResetWindow(now);
     if (perf.warm > 0) { perf.warm--; return; }  /* shader compile / first frames */
-    if (perf.fps < 45 && perf.step < perf.steps.length - 1) {
-      perf.step++; perf.good = 0; perfApply();
-    } else if (perf.fps > 57 && perf.step > 0) {
+    if (perf.fps < 38 && perf.step < perf.steps.length - 1) {
+      /* quality first: only step down on sustained low FPS, never on a dip */
+      if (++perf.low >= 2) { perf.step++; perf.low = 0; perf.good = 0; perfApply(); }
+    } else if (perf.fps > 55 && perf.step > 0) {
+      perf.low = 0;
       if (++perf.good >= 3) { perf.step--; perf.good = 0; perfApply(); }
-    } else perf.good = 0;
+    } else { perf.good = 0; perf.low = 0; }
     if (perf.debugEl) {
       perf.debugEl.textContent = 'fps=' + perf.fps + ' pr=' + perf.pr.toFixed(2) +
         ' mobile=' + (perf.mobile ? 1 : 0) +
@@ -67,11 +69,7 @@
     }
   }
 
-  /* phones load simplified copies (same names/materials, fewer triangles
-     and roughly half the bytes); desktop keeps the original models */
-  function modelFile(cfg) {
-    return perf.mobile ? cfg.file.replace(/\.glb$/, '-lite.glb') : cfg.file;
-  }
+  function modelFile(cfg) { return cfg.file; }
 
   /* ───────────────────────── data ───────────────────────── */
 
@@ -660,7 +658,7 @@
 
   function buildReflectionFloor(floorTex) {
     var isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
-    var rtType = (isWebGL2 && !perf.mobile) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    var rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
     var rt = new THREE.WebGLRenderTarget(768, 480, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -797,9 +795,7 @@
     function resize() {
       var cw = renderer.domElement.width || 1280;
       var ch = renderer.domElement.height || 800;
-      var reflScale = [0.5, 0.45, 0.4, 0.35][perf.step] || 0.35;
-      var rw = perf.mobile ? clamp(Math.round(cw * reflScale), 160, 512)
-                           : clamp(Math.round(cw * 0.72), 320, 1088);
+      var rw = clamp(Math.round(cw * 0.72), 320, 1088);
       var rh = Math.max(128, Math.round(rw * ch / Math.max(1, cw)));
       if (rh > 1024) { rh = 1024; rw = Math.max(128, Math.round(rh * cw / Math.max(1, ch))); }
       if (rt.width !== rw || rt.height !== rh) {
@@ -922,8 +918,7 @@
     var key = new THREE.DirectionalLight(0xfff1e0, 1.42);
     key.position.set(2.9, 8.6, 3.9);
     key.castShadow = true;
-    var shadowSize = perf.mobile ? 1024 : 1536;
-    key.shadow.mapSize.set(shadowSize, shadowSize);
+    key.shadow.mapSize.set(1536, 1536);
     key.shadow.camera.left = -4.4; key.shadow.camera.right = 4.4;
     key.shadow.camera.top = 4.4; key.shadow.camera.bottom = -4.4;
     key.shadow.camera.near = 1; key.shadow.camera.far = 30;
@@ -1005,7 +1000,7 @@
     if (!THREE.TextureLoader) return;
     var loader = new THREE.TextureLoader();
     var aniso = 4;
-    try { aniso = Math.min(perf.mobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    try { aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     loader.load('assets/marble-wall.jpg', function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.MirroredRepeatWrapping;   // book-matched feature wall
@@ -1693,7 +1688,7 @@
       var m = Array.isArray(o.material) ? o.material[0] : o.material;
       var isGlass = m && (m.transparent || /glass|windows/i.test(m.name || ''));
       o.castShadow = !isGlass;
-      o.receiveShadow = !isGlass && !perf.mobile;
+      o.receiveShadow = !isGlass;
       if (o.isSkinnedMesh) o.frustumCulled = false;
       var b = new THREE.Box3().setFromObject(o);
       var c = b.getCenter(new THREE.Vector3());
@@ -2449,7 +2444,7 @@
       perfAdapt(now);
       /* the reflection is blurred, so on phones refresh it every 2nd-4th
          frame (by perf step) instead of re-rendering the scene twice */
-      var reflEvery = perf.mobile ? (perf.step >= 2 ? perf.step + 1 : 2) : 1;
+      var reflEvery = perf.mobile ? (perf.step >= 3 ? 3 : 2) : 1;
       if (floorReflect && (perf.frame++ % reflEvery === 0)) {
         camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera);
       }
