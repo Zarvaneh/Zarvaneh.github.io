@@ -70,13 +70,16 @@ html.mode2d #webglNote{display:flex}
   box-shadow:0 12px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);
   overflow-x:auto;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}
 #modelRail::-webkit-scrollbar{display:none}
-.model-chip{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;
-  border:1px solid transparent;color:#c3c8d2;font-size:12.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap;
-  transition:background .25s,color .25s,border-color .25s,box-shadow .25s}
+.model-chip{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;
+  border:1px solid transparent;color:#a7adb9;font-size:12.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap;
+  transition:color .25s}
 .model-chip b{font-weight:650}
-.model-chip:hover:not(.on){color:#f1eee7;background:rgba(255,255,255,.055)}
-.model-chip.on{background:linear-gradient(180deg,#fbf9f4,#e9e5db);color:#14171c;font-weight:750;
-  box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.85)}
+.model-chip::after{content:"";position:absolute;left:16px;right:16px;bottom:6px;height:2px;
+  background:var(--gold);border-radius:2px;opacity:.9;
+  transform:scaleX(0);transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.model-chip:hover:not(.on){color:#e8e4da}
+.model-chip.on{color:#f3e5c3;font-weight:700}
+.model-chip.on::after{transform:scaleX(1)}
 .model-chip:active{transform:scale(.97)}
 
 /* ── Floating configurator card ───────────────────────────── */
@@ -108,7 +111,8 @@ html.mode2d #webglNote{display:flex}
   transition:transform .2s}
 .swatch .dot::after{content:"";position:absolute;inset:-5.5px;border-radius:50%;border:1.5px solid transparent;transition:border-color .2s,box-shadow .2s}
 .swatch:hover .dot{transform:scale(1.06)}
-.swatch.on .dot::after{border-color:#f6f3ea;box-shadow:0 0 14px rgba(255,255,255,.18)}
+.swatch.on .dot{transform:scale(.94)}
+.swatch.on .dot::after{border-color:var(--gold)}
 .swatch:active .dot{transform:scale(.92)}
 
 /* specs — clean 2-col table */
@@ -129,13 +133,14 @@ html.mode2d #webglNote{display:flex}
 #actions3d .pill .bl{overflow:hidden;text-overflow:ellipsis}
 #actions3d .pill:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)}
 #actions3d .pill:active{transform:scale(.97)}
-#actions3d .pill.on{background:linear-gradient(180deg,#fbf9f4,#e7e2d6);color:#14171c;border-color:transparent;font-weight:700;
-  box-shadow:0 6px 16px rgba(190,170,120,.2),inset 0 1px 0 rgba(255,255,255,.8)}
-#actions3d .pill.on svg{opacity:1}
+#actions3d .pill.on{background:rgba(205,182,132,.09);color:#f3e5c3;
+  border-color:rgba(205,182,132,.45);font-weight:650;
+  box-shadow:inset -2px 0 0 var(--gold)}
+#actions3d .pill.on svg{opacity:1;color:var(--champagne)}
 #actions3d .pill.inactive{opacity:.48}
 #actions3d .pill.primary{background:rgba(255,255,255,.085);border-color:rgba(255,255,255,.14);color:#f6f3ec}
 #actions3d .pill.primary:hover{background:rgba(255,255,255,.13)}
-#actions3d .pill.primary.on{background:linear-gradient(180deg,#fbf9f4,#e7e2d6);color:#14171c;border-color:transparent}
+#actions3d .pill.primary.on{background:rgba(205,182,132,.09);color:#f3e5c3;border-color:rgba(205,182,132,.45)}
 .theme-dot{width:14px;height:14px;border-radius:50%;flex:none;background:var(--accent);
   box-shadow:0 0 0 3px rgba(255,255,255,.08),0 0 12px var(--accent-soft)}
 .l-short{display:none}
@@ -167,7 +172,7 @@ html.mode2d #webglNote{display:flex}
 #pills3d .chip{flex:none;min-height:44px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border-radius:10px;
   color:#8d94a1;font-size:11px;font-weight:500;border:1px solid transparent;white-space:nowrap;transition:color .2s,background .2s,border-color .2s}
 #pills3d .chip i{font-style:normal;font-size:9.5px;color:rgba(255,255,255,.32);font-weight:600}
-#pills3d .chip.on{color:#fff;background:rgba(255,255,255,.075);border-color:rgba(255,255,255,.13)}
+#pills3d .chip.on{color:#f3e5c3;box-shadow:inset 0 -1px 0 var(--gold)}
 #pills3d .chip.on i{color:#e3d3ae}
 #card3d{margin-top:8px}
 .card-head3{display:flex;align-items:center;gap:9px}
@@ -196,14 +201,18 @@ html.mode2d #webglNote{display:flex}
   overflow-x:auto;scrollbar-width:none;transition:opacity .3s,transform .3s}
 #viewBar3d::-webkit-scrollbar{display:none}
 #stage3d.cockpit ~ #viewBar3d,#app3d.cockpit #viewBar3d{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(8px)}
-#viewBar3d button{flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;font-size:11.5px;color:#b3b9c4;white-space:nowrap;
-  display:inline-flex;align-items:center;gap:5px;transition:color .2s,background .2s}
-#viewBar3d button:hover{color:#f0ede6}
-#viewBar3d button.on{color:#14171c;font-weight:700;background:linear-gradient(180deg,#fbf9f4,#e7e3d8);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#viewBar3d button{position:relative;flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;font-size:11.5px;color:#a7adb9;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;transition:color .2s}
+#viewBar3d button::after{content:"";position:absolute;left:14px;right:14px;bottom:6px;height:2px;
+  background:var(--gold);border-radius:2px;opacity:.9;
+  transform:scaleX(0);transition:transform .3s cubic-bezier(.22,1,.36,1)}
+#viewBar3d button:hover{color:#e8e4da}
+#viewBar3d button.on{color:#f3e5c3;font-weight:700}
+#viewBar3d button.on::after{transform:scaleX(1)}
 #viewBar3d button:active{transform:scale(.95)}
 #viewBar3d .sep{width:1px;height:18px;background:var(--line3);flex:none;margin:0 2px}
 #viewBar3d .spinbtn svg{width:14px;height:14px;opacity:.85}
-#viewBar3d .spinbtn.on{color:#14171c;font-weight:700;background:linear-gradient(180deg,#fbf9f4,#e7e3d8)}
+#viewBar3d .spinbtn.on{color:#f3e5c3;font-weight:700}
 
 /* ── overlays on stage ────────────────────────────────────── */
 #loading3d{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;display:none;

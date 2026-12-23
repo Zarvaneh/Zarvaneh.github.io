@@ -32,11 +32,11 @@
   var perf = (function () {
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
     var mobile = coarse || ('ontouchstart' in window && Math.min(window.innerWidth, window.innerHeight) < 900);
-    var steps = mobile ? [1.5, 1.25, 1.1, 1] : [2, 1.75, 1.5, 1.25];
+    var steps = mobile ? [1.35, 1.2, 1.05, 1] : [2, 1.75, 1.5, 1.25];
     return {
       mobile: mobile, steps: steps, step: 0,
       pr: Math.min(window.devicePixelRatio || 1, steps[0]),
-      fps: 0, frames: 0, since: 0, good: 0, frame: 0, warm: 2,
+      fps: 0, frames: 0, since: 0, good: 0, frame: 0, warm: 2, dirty: true, idle: 0, sig: '',
       debug: /[?&]debug=1/.test(window.location.search || '')
     };
   })();
@@ -65,6 +65,12 @@
         ' refl=' + (floorReflect ? floorReflect.rt.width + 'x' + floorReflect.rt.height : '-') +
         ' canvas=' + (renderer ? renderer.domElement.width + 'x' + renderer.domElement.height : '-');
     }
+  }
+
+  /* phones load simplified copies (same names/materials, fewer triangles
+     and roughly half the bytes); desktop keeps the original models */
+  function modelFile(cfg) {
+    return perf.mobile ? cfg.file.replace(/\.glb$/, '-lite.glb') : cfg.file;
   }
 
   /* ───────────────────────── data ───────────────────────── */
@@ -573,7 +579,7 @@
           var pm = pmrem.fromEquirectangular(tex);
           envTexture = pm.texture;
           scene.environment = envTexture;
-          studio.envSource = 'hdri';
+          studio.envSource = 'hdri'; perf.dirty = true;
           try { tex.dispose(); } catch (e) {}
           if (current) applyPaintOnMaterials();
         } catch (e) {
@@ -791,7 +797,8 @@
     function resize() {
       var cw = renderer.domElement.width || 1280;
       var ch = renderer.domElement.height || 800;
-      var rw = perf.mobile ? clamp(Math.round(cw * 0.5), 192, 512)
+      var reflScale = [0.5, 0.45, 0.4, 0.35][perf.step] || 0.35;
+      var rw = perf.mobile ? clamp(Math.round(cw * reflScale), 160, 512)
                            : clamp(Math.round(cw * 0.72), 320, 1088);
       var rh = Math.max(128, Math.round(rw * ch / Math.max(1, cw)));
       if (rh > 1024) { rh = 1024; rw = Math.max(128, Math.round(rh * cw / Math.max(1, ch))); }
@@ -945,6 +952,14 @@
     }
 
     applyStudioTheme();
+
+    /* gallery/studio never moves: freeze matrices so the renderer does not
+       recompute hundreds of transforms twice per frame (main + reflection) */
+    scene.traverse(function (o) {
+      if (o === carRoot) return;
+      o.matrixAutoUpdate = false;
+      o.updateMatrix();
+    });
   }
 
   /* ───────────────────── obsidian marble museum gallery ───────────────────── */
@@ -1004,7 +1019,7 @@
       galMats.marble.bumpScale = 0.018;
       galMats.marble.color.setHex(0xffffff);
       galMats.marble.needsUpdate = true;
-      studio.marbleSource = 'texture';
+      studio.marbleSource = 'texture'; perf.dirty = true;
     }, undefined, function () { studio.marbleSource = 'flat'; });
     loader.load('assets/concrete-wall.jpg', function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1014,7 +1029,7 @@
       galMats.concrete.map = tex; galMats.concrete.needsUpdate = true;
       galMats.concreteLight.map = tex; galMats.concreteLight.needsUpdate = true;
       galMats.panel.map = tex; galMats.panel.needsUpdate = true;
-      studio.concreteSource = 'texture';
+      studio.concreteSource = 'texture'; perf.dirty = true;
     }, undefined, function () { studio.concreteSource = 'flat'; });
   }
 
@@ -1369,6 +1384,7 @@
   }
 
   function resizeRenderer() {
+    perf.dirty = true;
     var w = stage.clientWidth || 360;
     var h = stage.clientHeight || 480;
     renderer.setSize(w, h, false);
@@ -1578,7 +1594,7 @@
 
     return new Promise(function (resolve, reject) {
       if (!gltfLoader) gltfLoader = makeLoader();
-      gltfLoader.load(cfg.file, function (gltf) {
+      gltfLoader.load(modelFile(cfg), function (gltf) {
         resolve(gltf);
       }, function (ev) {
         if (token !== loadTokens) return;
@@ -1839,6 +1855,11 @@
 
     // make sure matrices updated after door re-parenting
     carRoot.updateMatrixWorld(true);
+    carRoot.traverse(function (o) {
+      if (doorState && (o === doorState.left || o === doorState.right)) return;
+      o.matrixAutoUpdate = false;
+      o.updateMatrix();
+    });
     if (renderer) renderer.shadowMap.needsUpdate = true;
     perf.warm = Math.max(perf.warm, 1); perfResetWindow();
     return rt;
@@ -1847,6 +1868,7 @@
   /* ───────────────────────── paint / lights / theme ───────────────────────── */
 
   function applyPaintOnMaterials() {
+    perf.dirty = true;
     if (!current) return;
     var p = PAINTS[state.paint];
     var col = new THREE.Color(p.hex);
@@ -1866,9 +1888,16 @@
       current.lightMats.forEach(function (lm) {
         lm.mat.emissiveIntensity = state.lightsOn ? (lm.group === 'front' ? 2.4 : lm.group === 'rear' ? 1.4 : 1.1) : 0;
       });
-      current.glows.forEach(function (g) { g.material.opacity = state.lightsOn ? 0.9 : 0; });
+      current.glows.forEach(function (g) {
+        g.material.opacity = state.lightsOn ? 0.9 : 0;
+        g.visible = !!state.lightsOn;
+      });
     }
-    headSpots.forEach(function (s) { s.intensity = state.lightsOn ? 55 : 0; });
+    headSpots.forEach(function (s) {
+      s.intensity = state.lightsOn ? 55 : 0;
+      s.visible = !!state.lightsOn;
+    });
+    perf.dirty = true;
     updateActionButtons();
   }
 
@@ -1881,6 +1910,7 @@
   }
 
   function setTheme(i) {
+    perf.dirty = true;
     var a = AMBIENTS[clamp(i, 0, AMBIENTS.length - 1)];
     html.style.setProperty('--accent', a.css);
     html.style.setProperty('--accent-soft', hexToRgba(a.css, 0.24));
@@ -2381,12 +2411,11 @@
       controls.update();
     }
 
-    perfAdapt(now);
-
     // doors animation (wall-clock based so it lasts ~1.2s even at low frame rates)
     if (current && current.doors) {
       var d = current.doors;
       if (Math.abs(d.target - d.open) > 0.0005) {
+        perf.dirty = true;
         renderer.shadowMap.needsUpdate = true;
         d.open += (d.target - d.open) * Math.min(1, rawDt * 3.4);
         if (Math.abs(d.target - d.open) < 0.004) d.open = d.target;
@@ -2397,9 +2426,31 @@
     }
 
     if (current && !state.paused) {
-      /* the reflection is blurred, so on phones refresh it every other
-         frame instead of re-rendering the whole scene twice per frame */
-      if (floorReflect && (!perf.mobile || (perf.frame++ % 2 === 0))) {
+      var doorsMoving = !!(current.doors && Math.abs(current.doors.target - current.doors.open) > 0.0005);
+      var sig = camera.position.x.toFixed(4) + ',' + camera.position.y.toFixed(4) + ',' +
+        camera.position.z.toFixed(4) + ',' + camera.quaternion.x.toFixed(4) + ',' +
+        camera.quaternion.y.toFixed(4) + ',' + camera.quaternion.z.toFixed(4) + ',' +
+        camera.quaternion.w.toFixed(4) + ',' + camera.fov.toFixed(2);
+      var moving = !!tween || state.spin || doorsMoving || sig !== perf.sig;
+      if (!moving && !perf.dirty) {
+        /* idle: skip the render entirely instead of heating the phone at
+           60fps on a static frame; any camera/paint/light/model change
+           sets dirty or moves the camera and rendering resumes at once */
+        perf.idle++;
+        if (perf.debugEl && perf.idle === 1) {
+          perf.debugEl.textContent = 'fps=idle pr=' + perf.pr.toFixed(2) + ' mobile=' + (perf.mobile ? 1 : 0);
+        }
+        return;
+      }
+      if (perf.idle > 30) perfResetWindow(now);
+      perf.idle = 0;
+      perf.sig = sig;
+      perf.dirty = false;
+      perfAdapt(now);
+      /* the reflection is blurred, so on phones refresh it every 2nd-4th
+         frame (by perf step) instead of re-rendering the scene twice */
+      var reflEvery = perf.mobile ? (perf.step >= 2 ? perf.step + 1 : 2) : 1;
+      if (floorReflect && (perf.frame++ % reflEvery === 0)) {
         camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera);
       }
       renderer.render(scene, camera);
@@ -2451,7 +2502,7 @@
     setIntroProgress(0.08, 'آماده‌سازی استودیوی سه‌بعدی…');
     var cfg = MODELS[findBy(MODELS, state.modelId)];
     if (!gltfLoader) gltfLoader = makeLoader();
-    gltfLoader.load(cfg.file, function (gltf) {
+    gltfLoader.load(modelFile(cfg), function (gltf) {
       state.loading = true;
       showLoading('بارگذاری ' + cfg.fa, 0);
       var rt = setupModel(cfg, gltf.scene);
