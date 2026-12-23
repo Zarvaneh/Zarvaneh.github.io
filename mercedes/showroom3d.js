@@ -24,6 +24,49 @@
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   }
 
+  /* ───────────────────────── performance profile ─────────────────────────
+     Phones were rendering at pixelRatio 2, re-rendering the whole scene for
+     the blurred floor reflection every frame, and re-rendering the shadow
+     map every frame. Mobile now starts lighter and steps resolution down
+     (or back up) from measured FPS; desktop keeps the original quality. */
+  var perf = (function () {
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    var mobile = coarse || ('ontouchstart' in window && Math.min(window.innerWidth, window.innerHeight) < 900);
+    var steps = mobile ? [1.5, 1.25, 1.1, 1] : [2, 1.75, 1.5, 1.25];
+    return {
+      mobile: mobile, steps: steps, step: 0,
+      pr: Math.min(window.devicePixelRatio || 1, steps[0]),
+      fps: 0, frames: 0, since: 0, good: 0, frame: 0, warm: 2,
+      debug: /[?&]debug=1/.test(window.location.search || '')
+    };
+  })();
+  function perfResetWindow(now) { perf.frames = 0; perf.since = now || performance.now(); }
+  function perfApply() {
+    perf.pr = Math.min(window.devicePixelRatio || 1, perf.steps[perf.step]);
+    if (renderer) { renderer.setPixelRatio(perf.pr); resizeRenderer(); }
+    perfResetWindow();
+  }
+  function perfAdapt(now) {
+    if (!perf.since) { perfResetWindow(now); return; }
+    perf.frames++;
+    var elapsed = now - perf.since;
+    if (elapsed < 1000) return;
+    perf.fps = Math.round(perf.frames * 10000 / elapsed) / 10;
+    perfResetWindow(now);
+    if (perf.warm > 0) { perf.warm--; return; }  /* shader compile / first frames */
+    if (perf.fps < 45 && perf.step < perf.steps.length - 1) {
+      perf.step++; perf.good = 0; perfApply();
+    } else if (perf.fps > 57 && perf.step > 0) {
+      if (++perf.good >= 3) { perf.step--; perf.good = 0; perfApply(); }
+    } else perf.good = 0;
+    if (perf.debugEl) {
+      perf.debugEl.textContent = 'fps=' + perf.fps + ' pr=' + perf.pr.toFixed(2) +
+        ' mobile=' + (perf.mobile ? 1 : 0) +
+        ' refl=' + (floorReflect ? floorReflect.rt.width + 'x' + floorReflect.rt.height : '-') +
+        ' canvas=' + (renderer ? renderer.domElement.width + 'x' + renderer.domElement.height : '-');
+    }
+  }
+
   /* ───────────────────────── data ───────────────────────── */
 
   /* Default paint = Polar White (reads like the clean light studio look);
@@ -611,7 +654,7 @@
 
   function buildReflectionFloor(floorTex) {
     var isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
-    var rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    var rtType = (isWebGL2 && !perf.mobile) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     var rt = new THREE.WebGLRenderTarget(768, 480, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -748,7 +791,8 @@
     function resize() {
       var cw = renderer.domElement.width || 1280;
       var ch = renderer.domElement.height || 800;
-      var rw = clamp(Math.round(cw * 0.72), 320, 1088);
+      var rw = perf.mobile ? clamp(Math.round(cw * 0.5), 192, 512)
+                           : clamp(Math.round(cw * 0.72), 320, 1088);
       var rh = Math.max(128, Math.round(rw * ch / Math.max(1, cw)));
       if (rh > 1024) { rh = 1024; rw = Math.max(128, Math.round(rh * cw / Math.max(1, ch))); }
       if (rt.width !== rw || rt.height !== rh) {
@@ -871,7 +915,8 @@
     var key = new THREE.DirectionalLight(0xfff1e0, 1.42);
     key.position.set(2.9, 8.6, 3.9);
     key.castShadow = true;
-    key.shadow.mapSize.set(1536, 1536);
+    var shadowSize = perf.mobile ? 1024 : 1536;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
     key.shadow.camera.left = -4.4; key.shadow.camera.right = 4.4;
     key.shadow.camera.top = 4.4; key.shadow.camera.bottom = -4.4;
     key.shadow.camera.near = 1; key.shadow.camera.far = 30;
@@ -945,7 +990,7 @@
     if (!THREE.TextureLoader) return;
     var loader = new THREE.TextureLoader();
     var aniso = 4;
-    try { aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    try { aniso = Math.min(perf.mobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     loader.load('assets/marble-wall.jpg', function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.MirroredRepeatWrapping;   // book-matched feature wall
@@ -1216,7 +1261,11 @@
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    /* scene is static except doors/model swaps: render the shadow map on
+       demand instead of every frame (needsUpdate set at those moments) */
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setPixelRatio(perf.pr);
 
     scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x100e0c, 0.016);
@@ -1265,6 +1314,7 @@
         if (studio.envSource === 'hdri') { loadHDRIEnv(); }
         else if (pmrem) { envTexture = pmrem.fromScene(buildEnvScene(), 0.035).texture; scene.environment = envTexture; }
       } catch (e) {}
+      renderer.shadowMap.needsUpdate = true;
       if (current) { applyLights(); applyPaintOnMaterials(); }
     });
 
@@ -1627,7 +1677,7 @@
       var m = Array.isArray(o.material) ? o.material[0] : o.material;
       var isGlass = m && (m.transparent || /glass|windows/i.test(m.name || ''));
       o.castShadow = !isGlass;
-      o.receiveShadow = !isGlass;
+      o.receiveShadow = !isGlass && !perf.mobile;
       if (o.isSkinnedMesh) o.frustumCulled = false;
       var b = new THREE.Box3().setFromObject(o);
       var c = b.getCenter(new THREE.Vector3());
@@ -1789,6 +1839,8 @@
 
     // make sure matrices updated after door re-parenting
     carRoot.updateMatrixWorld(true);
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+    perf.warm = Math.max(perf.warm, 1); perfResetWindow();
     return rt;
   }
 
@@ -2329,10 +2381,13 @@
       controls.update();
     }
 
+    perfAdapt(now);
+
     // doors animation (wall-clock based so it lasts ~1.2s even at low frame rates)
     if (current && current.doors) {
       var d = current.doors;
       if (Math.abs(d.target - d.open) > 0.0005) {
+        renderer.shadowMap.needsUpdate = true;
         d.open += (d.target - d.open) * Math.min(1, rawDt * 3.4);
         if (Math.abs(d.target - d.open) < 0.004) d.open = d.target;
         var ang = d.open * d.maxAngle;
@@ -2342,7 +2397,11 @@
     }
 
     if (current && !state.paused) {
-      if (floorReflect) { camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera); }
+      /* the reflection is blurred, so on phones refresh it every other
+         frame instead of re-rendering the whole scene twice per frame */
+      if (floorReflect && (!perf.mobile || (perf.frame++ % 2 === 0))) {
+        camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera);
+      }
       renderer.render(scene, camera);
     }
   }
@@ -2350,6 +2409,13 @@
   /* ───────────────────────── init ───────────────────────── */
 
   function init() {
+    if (perf.debug) {
+      perf.debugEl = document.createElement('div');
+      perf.debugEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:200;direction:ltr;' +
+        'font:11px monospace;color:#8f8;background:rgba(0,0,0,.65);padding:3px 7px;border-radius:6px;pointer-events:none';
+      perf.debugEl.textContent = 'fps=-';
+      document.body.appendChild(perf.debugEl);
+    }
     initRenderer();
     buildStudio();
 
@@ -2421,6 +2487,7 @@
     get tween() { return tween; },
     get envSource() { return studio.envSource; },
     get floorReflect() { return floorReflect; },
+    get perf() { return perf; },
     get gallery() { return studio.gallery; },
     get room() { return ROOM; },
     get textures() { return { marble: studio.marbleSource, concrete: studio.concreteSource }; },
