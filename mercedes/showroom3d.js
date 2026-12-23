@@ -15,7 +15,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
-  function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function easeInOut(t) { return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2; }
   function faDigits(s) { return String(s).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); }
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -26,45 +26,56 @@
 
   /* ───────────────────────── data ───────────────────────── */
 
+  /* Default paint = Polar White (reads like the clean light studio look);
+     every paint uses the same physical clearcoat but its own metal/rough balance. */
   var PAINTS = [
-    { id: 'obsidian', name: 'ابسیدین', full: 'مشکی ابسیدین', hex: '#111317', metal: 0.82, rough: 0.24, clear: 1, clearR: 0.05,
+    { id: 'polar', name: 'پولار', full: 'سفید پولار', hex: '#d2d2ce', metal: 0.34, rough: 0.26, clear: 1, clearR: 0.035, env: 1.4,
+      dot: 'radial-gradient(circle at 35% 30%, #ffffff, #e9e8e2 48%, #a7a6a0 100%)' },
+    { id: 'obsidian', name: 'ابسیدین', full: 'مشکی ابسیدین', hex: '#0d0f12', metal: 0.80, rough: 0.20, clear: 1, clearR: 0.038, env: 1.4,
       dot: 'radial-gradient(circle at 35% 30%, #6c7078, #15171c 55%, #050608)' },
-    { id: 'selenite', name: 'سلنیت', full: 'خاکستری سلنیت', hex: '#7a8089', metal: 0.88, rough: 0.26, clear: 1, clearR: 0.05,
+    { id: 'selenite', name: 'سلنیت', full: 'خاکستری سلنیت', hex: '#71767e', metal: 0.86, rough: 0.22, clear: 1, clearR: 0.04, env: 1.32,
       dot: 'radial-gradient(circle at 35% 30%, #cfd3d9, #7a8089 55%, #3a3f47)' },
-    { id: 'rubellite', name: 'روبلیت', full: 'قرمز روبلیت', hex: '#8e1529', metal: 0.78, rough: 0.25, clear: 1, clearR: 0.05,
+    { id: 'rubellite', name: 'روبلیت', full: 'قرمز روبلیت', hex: '#8a1224', metal: 0.72, rough: 0.22, clear: 1, clearR: 0.04, env: 1.3,
       dot: 'radial-gradient(circle at 35% 30%, #e0687c, #8e1529 55%, #3a0711)' },
-    { id: 'emerald', name: 'زمرد', full: 'سبز زمرد', hex: '#0f4d39', metal: 0.74, rough: 0.26, clear: 1, clearR: 0.05,
-      dot: 'radial-gradient(circle at 35% 30%, #3fa983, #0f4d39 55%, #04150f)' },
-    { id: 'polar', name: 'پولار', full: 'سفید پولار', hex: '#e9e9e4', metal: 0.32, rough: 0.3, clear: 1, clearR: 0.06,
-      dot: 'radial-gradient(circle at 35% 30%, #ffffff, #e9e9e4 55%, #9a9a95)' }
+    { id: 'emerald', name: 'زمرد', full: 'سبز زمرد', hex: '#0d4a36', metal: 0.70, rough: 0.24, clear: 1, clearR: 0.042, env: 1.3,
+      dot: 'radial-gradient(circle at 35% 30%, #3fa983, #104d39 55%, #04150f)' }
   ];
 
   var AMBIENTS = [
-    { id: 'ice', name: 'آبی یخی', css: '#6fd3ff', rgb: 0x6fd3ff, dot: '#4cc9ff' },
-    { id: 'amg', name: 'قرمز AMG', css: '#ff4058', rgb: 0xff4058, dot: '#ff3346' },
-    { id: 'gold', name: 'طلایی سلطنتی', css: '#ffc66e', rgb: 0xffc46b, dot: '#ffc46b' },
-    { id: 'emerald', name: 'زمردی', css: '#2be3a4', rgb: 0x2be3a4, dot: '#2be3a4' }
+    { id: 'ice', name: 'آبی یخی', css: '#6fd3ff', rgb: 0x6fd3ff, dot: '#66cdff' },
+    { id: 'amg', name: 'قرمز AMG', css: '#ff5a6e', rgb: 0xff5a6e, dot: '#ff4a5e' },
+    { id: 'gold', name: 'طلایی گرم', css: '#ffc878', rgb: 0xffc878, dot: '#ffc878' },
+    { id: 'emerald', name: 'زمردی', css: '#3fe0ad', rgb: 0x3fe0ad, dot: '#3fe0ad' }
   ];
 
   /* Camera presets — az from +Z toward +X (front = +Z), el elevation.
-     Framing is solved by projecting the car's bounding box: every preset keeps
-     the car centred and inside margins on both portrait and desktop stages. */
+     Framing is solved by projecting the car's bounding box into the free
+     region of the viewport (left of the card on desktop, above it on mobile). */
   var PRESETS = {
-    hero:   { az: 32,  el: 11, mx: 0.9,  my: 0.83 },
-    side:   { az: 90,  el: 8,  mx: 0.92, my: 0.83 },
-    rear:   { az: 150, el: 13, mx: 0.9,  my: 0.83 },
-    front:  { az: 24,  el: 7,  mx: 0.95, my: 0.87, region: 'front' },
-    doors:  { az: 58,  el: 10, mx: 0.92, my: 0.85 },
-    config: { az: 28,  el: 13, mx: 0.9,  my: 0.83 }
+    hero:   { az: 32,  el: 6,  fillX: 0.93, fillY: 0.83 },
+    side:   { az: 90,  el: 6,  fillX: 0.96, fillY: 0.83 },
+    rear:   { az: 150, el: 9,  fillX: 0.93, fillY: 0.83 },
+    front:  { az: 22,  el: 5,  fillX: 0.88, fillY: 0.86, region: 'front' },
+    doors:  { az: 56,  el: 7,  fillX: 0.93, fillY: 0.83 },
+    config: { az: 30,  el: 9,  fillX: 0.93, fillY: 0.83 }
   };
 
-  var BASE_FOV = 34;
+  var BASE_FOV = 36;
+  /* portrait screens get a wider lens so the car sits comfortably inside the gallery frame */
+  function baseFov() {
+    var w = stage ? stage.clientWidth : 360, h = stage ? stage.clientHeight : 480;
+    var a = w / Math.max(1, h);
+    if (a < 0.8) return 56;
+    if (a < 1.05) return 44;
+    return BASE_FOV;
+  }
 
   var MODELS = [
     {
       id: 'sl63', file: 'models/sl63.glb', name: 'Mercedes-AMG SL 63',
       short: 'SL 63', tag: 'رودستر V8', fa: 'مرسدس‑AMG SL 63',
       sub: 'رودستر ۴٫۰ لیتری V8 بیتوربو • ۲۰۲۲',
+      year: '۲۰۲۲', engine: '۴٫۰ لیتری V8 بیتوربو',
       paint: /Selenite Grey/i,
       glass: [
         { re: /_Windows$/i, props: { transparent: true, opacity: 0.26, color: 0x0c1218, roughness: 0.05, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.8, depthWrite: false } },
@@ -79,7 +90,7 @@
       hasDoors: false,
       doorsNote: 'درب‌های این مدل در فایل GLB یکپارچه‌اند؛ برای تجربهٔ داخل کابین روی «ورود به کابین» بزنید.',
       cockpit: { pos: [0.39, 0.93, -0.22], target: [0.10, 0.80, 1.30], fov: 62 },
-      specs: { hp: '۵۸۵', nm: '۸۰۰', acc: '۳٫۶', vmax: '۳۱۵' },
+      specs: { engine: '۴٫۰ لیتری V8 بیتوربو', hp: '۵۸۵', nm: '۸۰۰', acc: '۳٫۶', vmax: '۳۱۵' },
       c: {
         design: {
           title: 'طراحی رودستر خالص AMG',
@@ -108,6 +119,7 @@
       id: 'g63', file: 'models/g63.glb', name: 'Mercedes-AMG G 63',
       short: 'G 63', tag: 'شاسی‌بلند', fa: 'مرسدس‑AMG G 63',
       sub: 'شاسی‌بلند افسانه‌ای • ۲۰۲۵',
+      year: '۲۰۲۵', engine: '۴٫۰ لیتری V8 بیتوربو هیبرید',
       paint: /MMAT_CarPaint_010/i,
       glass: [
         { re: /MMAT_Glass1/i, props: { envMapIntensity: 1.45, roughness: 0.06, metalness: 0.12, opacity: 0.36, transmission: 0, transparent: true } }
@@ -122,7 +134,7 @@
       doors: { leftRe: /ANC_Door_L_/i, rightRe: /ANC_Door_R_/i, hingeLeftRe: /ANC_Door_L_02_/i, hingeRightRe: /ANC_Door_R_03_/i, maxAngle: 1.02 },
       doorsNote: 'درب‌های جلو با لولای نمایان باز می‌شوند؛ با دکمهٔ «باز کردن درب‌ها» می‌توانید باز و بسته شدن واقعی آن‌ها را ببینید.',
       cockpit: { pos: [0.40, 1.43, -0.02], target: [0.08, 1.12, 2.20], fov: 62 },
-      specs: { hp: '۵۸۵', nm: '۸۵۰', acc: '۴٫۴', vmax: '۲۲۰' },
+      specs: { engine: '۴٫۰ لیتری V8 بیتوربو هیبرید', hp: '۵۸۵', nm: '۸۵۰', acc: '۴٫۴', vmax: '۲۲۰' },
       c: {
         design: {
           title: 'طراحی آیکونیک G‑Class',
@@ -151,6 +163,7 @@
       id: 'c63', file: 'models/c63.glb', name: 'Mercedes-AMG C 63 S Coupe',
       short: 'C 63 S', tag: 'کوپه', fa: 'مرسدس‑AMG C 63 S کوپه',
       sub: 'کوپهٔ پرفورمنس ۴٫۰ V8 • نسل W205',
+      year: '۲۰۲۰', engine: '۴٫۰ لیتری V8 بیتوربو',
       paint: /^Paint1Mtl$/i,
       glass: [
         { re: /glass/i, props: { envMapIntensity: 1.6 } }
@@ -163,7 +176,7 @@
       hasDoors: false,
       doorsNote: 'درب‌های این مدل در فایل GLB یکپارچه‌اند؛ برای تجربهٔ داخل کابین روی «ورود به کابین» بزنید.',
       cockpit: { pos: [0.36, 0.95, -0.08], target: [0.18, 0.86, 1.35], fov: 62 },
-      specs: { hp: '۵۱۰', nm: '۷۰۰', acc: '۴٫۰', vmax: '۲۹۰' },
+      specs: { engine: '۴٫۰ لیتری V8 بیتوربو', hp: '۵۱۰', nm: '۷۰۰', acc: '۴٫۰', vmax: '۲۹۰' },
       c: {
         design: {
           title: 'کوپهٔ پرفورمنس نسل W205',
@@ -192,6 +205,7 @@
       id: 's680', file: 'models/s680.glb', name: 'Mercedes-Maybach S 680',
       short: 'S 680', tag: 'مایباخ', fa: 'مرسدس‑مایباخ S 680',
       sub: 'سدان لوکس ۶٫۰ V12 • ۲۰۲۱',
+      year: '۲۰۲۱', engine: '۶٫۰ لیتری V12 بیتوربو',
       paint: /^body$/i,
       glass: [
         { re: /glass/i, props: { envMapIntensity: 1.7 } }
@@ -205,7 +219,7 @@
       hasDoors: false,
       doorsNote: 'درب‌های این مدل در فایل GLB یکپارچه‌اند؛ برای تجربهٔ داخل کابین روی «ورود به کابین» بزنید.',
       cockpit: { pos: [0.38, 1.04, 0.02], target: [0.14, 0.94, 1.65], fov: 62 },
-      specs: { hp: '۶۱۲', nm: '۹۰۰', acc: '۴٫۵', vmax: '۲۵۰' },
+      specs: { engine: '۶٫۰ لیتری V12 بیتوربو', hp: '۶۱۲', nm: '۹۰۰', acc: '۴٫۵', vmax: '۲۵۰' },
       c: {
         design: {
           title: 'شکوه مایباخ',
@@ -270,7 +284,8 @@
     preset: 'hero',
     started: false,
     loading: false,
-    collapsed: false,
+    tourOpen: false,
+    specsOpen: false,
     paused: false
   };
 
@@ -285,10 +300,11 @@
   /* ───────────────────────── DOM ───────────────────────── */
 
   var body = document.body;
+  var app3d = $('#app3d');
   var stage = $('#stage3d');
   var canvas = $('#gl');
   var modelRail = $('#modelRail');
-  var counter3d = $('#chapterCounter3d');
+  var topbar = $('#topbar3d');
   var loadingEl = $('#loading3d');
   var loadingText = $('#loadingText3d');
   var loadingPct = $('#loadingPct3d');
@@ -298,40 +314,64 @@
   var exitCockpitBtn = $('#exitCockpit3d');
   var dock = $('#dock3d');
   var pills3d = $('#pills3d');
+  var tour3d = $('#tour3d');
   var chNum3d = $('#chNum3d');
   var chTitle3d = $('#chTitle3d');
   var chText3d = $('#chText3d');
   var chChips3d = $('#chChips3d');
   var extraDoors3d = $('#extraDoors3d');
-  var extraPower3d = $('#extraPower3d');
-  var extraConfig3d = $('#extraConfig3d');
   var doorsNote3d = $('#doorsNote3d');
   var btnPrev3d = $('#btnPrev3d');
   var btnNext3d = $('#btnNext3d');
   var btnCollapse3d = $('#btnCollapse3d');
+  var btnSpecs3d = $('#btnSpecs3d');
   var paintRow3d = $('#paintRow3d');
-  var ambRow3d = $('#ambRow3d');
   var paintName3d = $('#paintName3d');
-  var ambName3d = $('#ambName3d');
-  var summaryNote3d = $('#summaryNote3d');
+  var modelName3d = $('#modelName3d');
+  var modelTag3d = $('#modelTag3d');
   var btnDoors3d = $('#btnDoors3d');
   var btnCabin3d = $('#btnCabin3d');
   var btnLights3d = $('#btnLights3d');
-  var btnSpin3d = $('#btnSpin3d');
+  var btnTheme3d = $('#btnTheme3d');
+  var themeDot3d = $('#themeDot3d');
   var btnSpinBar3d = $('#btnSpinBar3d');
-  var btnEnterCabin3d = $('#btnEnterCabin3d');
+
+  function setBtnLabel(btn, full, short) {
+    if (!btn) return;
+    var f = btn.querySelector('.l-full'), s = btn.querySelector('.l-short');
+    if (f) f.textContent = full;
+    if (s) s.textContent = short;
+  }
 
   /* ───────────────────────── three.js globals ───────────────────────── */
 
   var renderer, scene, camera, controls, pmrem, envTexture;
-  var carRoot;                 // normalized car container (origin at turntable centre, y=0.005)
+  var carRoot;                 // normalized car container (origin at turntable centre, y=0.008)
   var studio = {};             // studio meshes & lights
   var headSpots = [];
   var themeSpots = [];
+  var themeStrips = [];
   var glowTexture = null;
   var shadowTexture = null;
-  var ringAccent = null;
+  var floorReflect = null;     // planar mirror floor (virtual camera + render target)
+  var domeMat = null;          // seamless studio backdrop shader
+  var softboxMat = null;       // skylight diffuser (follows the ambient theme)
   var floorPool = null;
+  var floorRing = null;
+
+  /* Obsidian marble museum gallery shell (all sizes in metres, car at origin, front = +Z).
+     Room is deliberately asymmetric: the marble monolith sits on the back wall behind the
+     hero car (which is seen from the +X/+Z corner), flanked by concrete columns and returns. */
+  var ROOM = {
+    xMin: -12.8, xMax: 13.2, zBack: -9.2, zFront: 12.6,
+    ceil: 3.3, cofferTop: 4.35,
+    coffer: { x0: -7.4, x1: 2.6, z0: -7.8, z1: 3.2 },
+    marble: { x0: -9.2, x1: -0.4, y1: 2.98, front: -8.62 },
+    wainH: 2.12
+  };
+  var galMats = null;          // gallery materials
+  var coveStripMat = null;     // warm LED cove strip (theme tinted)
+  var coveWashMat = null;      // additive cove wall-wash gradient (theme tinted)
 
   /* ───────────────────────── textures ───────────────────────── */
 
@@ -351,27 +391,442 @@
     var c = document.createElement('canvas'); c.width = 256; c.height = 256;
     var g = c.getContext('2d');
     var gr = g.createRadialGradient(128, 128, 10, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(0,0,0,0.82)');
-    gr.addColorStop(0.45, 'rgba(0,0,0,0.55)');
-    gr.addColorStop(0.78, 'rgba(0,0,0,0.16)');
+    gr.addColorStop(0, 'rgba(0,0,0,0.88)');
+    gr.addColorStop(0.2, 'rgba(0,0,0,0.76)');
+    gr.addColorStop(0.4, 'rgba(0,0,0,0.56)');
+    gr.addColorStop(0.58, 'rgba(0,0,0,0.34)');
+    gr.addColorStop(0.76, 'rgba(0,0,0,0.14)');
+    gr.addColorStop(0.9, 'rgba(0,0,0,0.04)');
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
-    g.save(); g.translate(128, 128); g.scale(1, 1); g.translate(-128, -128);
-    g.fillRect(0, 0, 256, 256); g.restore();
+    g.fillRect(0, 0, 256, 256);
     var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
 
-  function makeFloorFadeTexture() {
-    var c = document.createElement('canvas'); c.width = c.height = 256;
+  /* Epoxy / polished-concrete mottling map: soft clouds + a breath of grain.
+     Linear data (not colour); sampled at two scales inside the floor shader. */
+  function makeFloorTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 512;
     var g = c.getContext('2d');
-    var gr = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.55, 'rgba(255,255,255,0.85)');
-    gr.addColorStop(0.8, 'rgba(255,255,255,0.3)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    var t = new THREE.CanvasTexture(c); return t;
+    g.fillStyle = '#808080'; g.fillRect(0, 0, 512, 512);
+    for (var i = 0; i < 90; i++) {
+      var x = Math.random() * 512, y = Math.random() * 512, r = 50 + Math.random() * 150;
+      var v = Math.random() < 0.5 ? 255 : 0;
+      var a = 0.05 + Math.random() * 0.07;
+      for (var ox = -512; ox <= 512; ox += 512) {
+        for (var oy = -512; oy <= 512; oy += 512) {
+          var gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          gr.addColorStop(0, 'rgba(' + v + ',' + v + ',' + v + ',' + a + ')');
+          gr.addColorStop(1, 'rgba(' + v + ',' + v + ',' + v + ',0)');
+          g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, r, 0, 6.2832); g.fill();
+        }
+      }
+    }
+    var img = g.getImageData(0, 0, 512, 512), d = img.data;
+    for (var p = 0; p < d.length; p += 4) {
+      var n = (Math.random() - 0.5) * 14;
+      var q = clamp(d[p] + n, 0, 255);
+      d[p] = q; d[p + 1] = q; d[p + 2] = q; d[p + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  /* ───────────────────── custom PMREM studio env (fallback) ───────────────────── */
+
+  function makeEnvPanel(sc, w, h, color, intensity, pos, rot) {
+    var mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false });
+    mat.color.setRGB(color[0] * intensity, color[1] * intensity, color[2] * intensity);
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(pos[0], pos[1], pos[2]);
+    if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+    sc.add(m);
+    return m;
+  }
+
+  /* Automotive photography rig: long overhead softbox strips (along the car's
+     Z axis) + cool side strips + tall end panels + pin lights for chrome sparkle.
+     Used only if assets/env.hdr cannot be read (keeps the showroom fully offline-safe). */
+  function buildEnvScene() {
+    var s = new THREE.Scene();
+    s.background = new THREE.Color(0x04060a);
+
+    var room = new THREE.Mesh(new THREE.BoxGeometry(46, 26, 46),
+      new THREE.MeshBasicMaterial({ color: 0x06090d, side: THREE.BackSide, toneMapped: false }));
+    room.position.y = 9; s.add(room);
+    makeEnvPanel(s, 40, 40, [0.025, 0.03, 0.04], 1.0, [0, 0.01, 0], [-Math.PI / 2, 0, 0]);
+
+    var WARM = [1, 0.965, 0.90];
+    var COOL = [0.86, 0.92, 1.0];
+
+    makeEnvPanel(s, 1.5, 18, WARM, 9.5, [-1.85, 11.5, 0], [Math.PI / 2, 0, 0]);
+    makeEnvPanel(s, 1.5, 18, WARM, 9.5, [1.85, 11.5, 0], [Math.PI / 2, 0, 0]);
+    makeEnvPanel(s, 5.5, 15, WARM, 0.55, [0, 12.0, 0], [Math.PI / 2, 0, 0]);
+    makeEnvPanel(s, 6.5, 0.9, WARM, 4.2, [0, 11.5, 8.0], [Math.PI / 2, 0, 0]);
+    makeEnvPanel(s, 6.5, 0.9, WARM, 3.4, [0, 11.5, -8.0], [Math.PI / 2, 0, 0]);
+
+    [-1, 1].forEach(function (sx) {
+      makeEnvPanel(s, 16, 1.1, COOL, 4.6, [sx * 9.5, 4.7, 0], [0, -sx * Math.PI / 2, 0]);
+      makeEnvPanel(s, 16, 0.7, WARM, 2.4, [sx * 9.5, 1.5, 0], [0, -sx * Math.PI / 2, 0]);
+      makeEnvPanel(s, 1.3, 5.5, COOL, 3.2, [sx * 7.4, 4.2, sx * 7.4], [0, -sx * Math.PI / 4, 0]);
+    });
+    makeEnvPanel(s, 9, 3.6, COOL, 1.25, [0, 4.2, 12.5], [0, Math.PI, 0]);
+    makeEnvPanel(s, 9, 3.6, WARM, 0.95, [0, 4.2, -12.5], [0, 0, 0]);
+
+    [[-5, 11.0, -5], [5, 11.0, 5], [-5, 11.0, 5], [5, 11.0, -5]].forEach(function (p) {
+      makeEnvPanel(s, 0.55, 0.55, [1, 1, 1], 28, p, [Math.PI / 2, 0, 0]);
+    });
+    return s;
+  }
+
+  /* ───────────────────── real CC0 HDRI environment ───────────────────── */
+
+  /* Grade the studio HDRI toward a moody dark showroom: pull the room down to a
+     low warm-neutral exposure while lamps / softboxes keep their HDR punch
+     (soft shoulder), slightly desaturated. Result: crisp photoreal reflections
+     on paint, glass, chrome and headlights without a bright white box. */
+  var HDRI_GRADE = { gain: 0.34, ceil: 26.0, sat: 0.70, warm: [1.0, 0.955, 0.89] };
+
+  function gradeHDRI(tex, opts) {
+    opts = opts || HDRI_GRADE;
+    var d = tex.data;
+    if (!d) return;
+    var isHalf = (tex.type === THREE.HalfFloatType);
+    var fromHalf = THREE.DataUtils.fromHalfFloat, toHalf = THREE.DataUtils.toHalfFloat;
+    var gain = opts.gain, ceil = opts.ceil, sat = opts.sat;
+    var wr = opts.warm[0], wg = opts.warm[1], wb = opts.warm[2];
+    for (var i = 0; i < d.length; i += 4) {
+      var r, g, b;
+      if (isHalf) { r = fromHalf(d[i]); g = fromHalf(d[i + 1]); b = fromHalf(d[i + 2]); }
+      else { r = d[i]; g = d[i + 1]; b = d[i + 2]; }
+      var L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat;
+      r = (r * gain) / (1 + (r * gain) / ceil) * wr;
+      g = (g * gain) / (1 + (g * gain) / ceil) * wg;
+      b = (b * gain) / (1 + (b * gain) / ceil) * wb;
+      if (isHalf) {
+        d[i] = toHalf(r); d[i + 1] = toHalf(g); d[i + 2] = toHalf(b); d[i + 3] = toHalf(1);
+      } else {
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 1;
+      }
+    }
+    tex.needsUpdate = true;
+  }
+
+  function loadHDRIEnv() {
+    if (!THREE.RGBELoader) return;
+    try {
+      var loader = new THREE.RGBELoader();
+      loader.setDataType(THREE.HalfFloatType);
+      loader.load('assets/env.hdr', function (tex) {
+        try {
+          gradeHDRI(tex);
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.needsUpdate = true;
+          var pm = pmrem.fromEquirectangular(tex);
+          envTexture = pm.texture;
+          scene.environment = envTexture;
+          studio.envSource = 'hdri';
+          try { tex.dispose(); } catch (e) {}
+          if (current) applyPaintOnMaterials();
+        } catch (e) {
+          console.warn('[showroom3d] HDRI env failed — procedural studio kept', e);
+        }
+      }, undefined, function (err) {
+        console.warn('[showroom3d] HDRI unavailable — procedural studio env kept', err);
+      });
+    } catch (e) {
+      console.warn('[showroom3d] HDRI env skipped', e);
+    }
+  }
+
+  /* ───────────────────── seamless dark studio backdrop ───────────────────── */
+
+  function buildBackdrop(mottleTex) {
+    domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        tMottle: { value: mottleTex || null },
+        uHorizon: { value: new THREE.Color('#14120f') },
+        uZenith: { value: new THREE.Color('#080706') },
+        uGround: { value: new THREE.Color('#080707') },
+        uGlow: { value: new THREE.Color(0x000000) },
+        uPool: { value: new THREE.Color(0x000000) },
+        uPoolDir: { value: new THREE.Vector2(-0.53, -0.85) }
+      },
+      vertexShader: [
+        'varying vec3 vDir;',
+        'void main() {',
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  vDir = wp.xyz;',
+        '  gl_Position = projectionMatrix * viewMatrix * wp;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D tMottle;',
+        'uniform vec3 uHorizon;',
+        'uniform vec3 uZenith;',
+        'uniform vec3 uGround;',
+        'uniform vec3 uGlow;',
+        'uniform vec3 uPool;',
+        'uniform vec2 uPoolDir;',
+        'varying vec3 vDir;',
+        'void main() {',
+        '  vec3 d = normalize(vDir);',
+        '  float h = d.y;',
+        '  vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.62, max(h, 0.0)), 0.85));',
+        '  if (h < 0.0) col = mix(uHorizon, uGround, smoothstep(0.0, 0.30, -h));',
+        '  // whisper of large-scale concrete mottling so the backdrop is never a flat gradient',
+        '  vec2 duv = vec2(atan(d.z, d.x) / 6.2831853 * 6.0, h * 2.2);',
+        '  float mn = texture2D(tMottle, duv).r - 0.5;',
+        '  float mn2 = texture2D(tMottle, duv * 2.7 + 0.19).r - 0.5;',
+        '  float poleFade = 1.0 - smoothstep(0.82, 0.98, abs(h));',
+        '  col *= 1.0 + (mn * 0.16 + mn2 * 0.07) * poleFade;',
+        '  float band = exp(-pow(max(h, 0.0) / 0.115, 1.7));',
+        '  col += uGlow * band;',
+        '  vec2 az = normalize(d.xz + vec2(1e-5));',
+        '  float pool = pow(max(dot(az, normalize(uPoolDir)), 0.0), 2.4);',
+        '  pool *= smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.22, 0.68, h));',
+        '  col += uPool * pool;',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}'
+      ].join('\n')
+    });
+    var dome = new THREE.Mesh(new THREE.SphereGeometry(78, 48, 24), domeMat);
+    dome.renderOrder = -10;
+    dome.frustumCulled = false;
+    scene.add(dome);
+    studio.dome = dome;
+  }
+
+  /* ───────────────────── planar-reflection epoxy floor ───────────────────── */
+
+  function buildReflectionFloor(floorTex) {
+    var isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
+    var rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    var rt = new THREE.WebGLRenderTarget(768, 480, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: rtType,
+      depthBuffer: true,
+      stencilBuffer: false
+    });
+    /* two-pass Gaussian blur (H then V) over the mirrored frame — gives a
+       smooth satin-epoxy reflection without discrete tap ghosting */
+    var rtBlurA = new THREE.WebGLRenderTarget(768, 480, {
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: rtType,
+      depthBuffer: false, stencilBuffer: false
+    });
+    var rtBlurB = new THREE.WebGLRenderTarget(768, 480, {
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: rtType,
+      depthBuffer: false, stencilBuffer: false
+    });
+    var blurScene = new THREE.Scene();
+    var blurCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    var blurMat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+      uniforms: { tSrc: { value: null }, uStep: { value: new THREE.Vector2() } },
+      vertexShader: [
+        'varying vec2 vUv;',
+        'void main() {',
+        '  vUv = uv;',
+        '  gl_Position = vec4(position.xy, 0.0, 1.0);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D tSrc;',
+        'uniform vec2 uStep;',
+        'varying vec2 vUv;',
+        'void main() {',
+        '  vec3 c = texture2D(tSrc, vUv).rgb * 0.2270270270;',
+        '  c += (texture2D(tSrc, vUv + uStep * 1.3846153846).rgb + texture2D(tSrc, vUv - uStep * 1.3846153846).rgb) * 0.3162162162;',
+        '  c += (texture2D(tSrc, vUv + uStep * 3.2307692308).rgb + texture2D(tSrc, vUv - uStep * 3.2307692308).rgb) * 0.0702702703;',
+        '  gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);',
+        '}'
+      ].join('\n')
+    });
+    var blurQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blurMat);
+    blurQuad.frustumCulled = false;
+    blurScene.add(blurQuad);
+
+    var virtualCamera = new THREE.PerspectiveCamera();
+    var textureMatrix = new THREE.Matrix4();
+    var reflectorPlane = new THREE.Plane();
+    var normal = new THREE.Vector3();
+    var reflectorWorldPosition = new THREE.Vector3();
+    var cameraWorldPosition = new THREE.Vector3();
+    var rotationMatrix = new THREE.Matrix4();
+    var lookAtPosition = new THREE.Vector3(0, 0, -1);
+    var clipPlane = new THREE.Vector4();
+    var view = new THREE.Vector3();
+    var target = new THREE.Vector3();
+    var q = new THREE.Vector4();
+    var clipBias = 0.0035;
+
+    var uniforms = {
+      tDiffuse: { value: rtBlurB.texture },
+      tMottle: { value: floorTex },
+      textureMatrix: { value: textureMatrix },
+      uBase: { value: new THREE.Color('#0c0c0d') },
+      uFar: { value: new THREE.Color('#0b0b0b') },
+      uTint: { value: new THREE.Color('#ece3d4') },
+      uReflect: { value: 0.58 },
+      uAspect: { value: 1.6 },
+      uFadeStart: { value: 15.0 },
+      uFadeEnd: { value: 36.0 }
+    };
+
+    var mat = new THREE.ShaderMaterial({
+      uniforms: uniforms,
+      vertexShader: [
+        'uniform mat4 textureMatrix;',
+        'varying vec4 vProj;',
+        'varying vec3 vWorld;',
+        'varying vec2 vPlane;',
+        'void main() {',
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  vWorld = wp.xyz;',
+        '  vPlane = position.xy;',
+        '  vProj = textureMatrix * vec4(position, 1.0);',
+        '  gl_Position = projectionMatrix * viewMatrix * wp;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D tDiffuse;',
+        'uniform sampler2D tMottle;',
+        'uniform vec3 uBase;',
+        'uniform vec3 uFar;',
+        'uniform vec3 uTint;',
+        'uniform float uReflect;',
+        'uniform float uAspect;',
+        'uniform float uFadeStart;',
+        'uniform float uFadeEnd;',
+        'varying vec4 vProj;',
+        'varying vec3 vWorld;',
+        'varying vec2 vPlane;',
+        'void main() {',
+        '  vec2 uv = vProj.xy / max(vProj.w, 1e-4);',
+        '  vec3 refl = texture2D(tDiffuse, uv).rgb;',
+        '  vec2 muv = vPlane * 0.052;',
+        '  float m1 = texture2D(tMottle, muv).r;',
+        '  float m2 = texture2D(tMottle, muv * 3.1 + 0.37).r;',
+        '  float mott = (m1 - 0.5) * 0.9 + (m2 - 0.5) * 0.45;',
+        '  vec3 base = uBase * (1.0 + mott * 0.55);',
+        '  vec3 V = normalize(cameraPosition - vWorld);',
+        '  float cosT = clamp(V.y, 0.0, 1.0);',
+        '  float fres = 0.12 + 0.88 * pow(1.0 - cosT, 2.2);',
+        '  float k = clamp(uReflect * fres, 0.0, 1.0);',
+        '  vec3 col = base * (1.0 - 0.42 * k) + refl * uTint * k;',
+        '  float r = length(vPlane);',
+        '  float fade = smoothstep(uFadeStart, uFadeEnd, r);',
+        '  col = mix(col, uFar, fade);',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}'
+      ].join('\n')
+    });
+
+    var mesh = new THREE.Mesh(new THREE.CircleGeometry(46, 128), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0;
+    mesh.renderOrder = -4;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    scene.add(mesh);
+    studio.floorMesh = mesh;
+
+    function resize() {
+      var cw = renderer.domElement.width || 1280;
+      var ch = renderer.domElement.height || 800;
+      var rw = clamp(Math.round(cw * 0.72), 320, 1088);
+      var rh = Math.max(128, Math.round(rw * ch / Math.max(1, cw)));
+      if (rh > 1024) { rh = 1024; rw = Math.max(128, Math.round(rh * cw / Math.max(1, ch))); }
+      if (rt.width !== rw || rt.height !== rh) {
+        rt.setSize(rw, rh);
+        rtBlurA.setSize(rw, rh);
+        rtBlurB.setSize(rw, rh);
+      }
+      uniforms.uAspect.value = rw / Math.max(1, rh);
+    }
+
+    function update(r, scn, cam) {
+      mesh.visible = false;
+      reflectorWorldPosition.setFromMatrixPosition(mesh.matrixWorld);
+      cameraWorldPosition.setFromMatrixPosition(cam.matrixWorld);
+      rotationMatrix.extractRotation(mesh.matrixWorld);
+      normal.set(0, 0, 1).applyMatrix4(rotationMatrix);
+      view.subVectors(reflectorWorldPosition, cameraWorldPosition);
+      if (view.dot(normal) > 0) { mesh.visible = true; return; }
+      view.reflect(normal).negate();
+      view.add(reflectorWorldPosition);
+      rotationMatrix.extractRotation(cam.matrixWorld);
+      lookAtPosition.set(0, 0, -1).applyMatrix4(rotationMatrix).add(cameraWorldPosition);
+      target.subVectors(reflectorWorldPosition, lookAtPosition).reflect(normal).negate().add(reflectorWorldPosition);
+      virtualCamera.position.copy(view);
+      virtualCamera.up.set(0, 1, 0).applyMatrix4(rotationMatrix).reflect(normal);
+      virtualCamera.lookAt(target);
+      virtualCamera.near = cam.near;
+      virtualCamera.far = cam.far;
+      virtualCamera.updateMatrixWorld();
+      virtualCamera.projectionMatrix.copy(cam.projectionMatrix);
+
+      textureMatrix.set(0.5, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 1.0);
+      textureMatrix.multiply(virtualCamera.projectionMatrix);
+      textureMatrix.multiply(virtualCamera.matrixWorldInverse);
+      textureMatrix.multiply(mesh.matrixWorld);
+
+      reflectorPlane.setFromNormalAndCoplanarPoint(normal, reflectorWorldPosition);
+      reflectorPlane.applyMatrix4(virtualCamera.matrixWorldInverse);
+      clipPlane.set(reflectorPlane.normal.x, reflectorPlane.normal.y, reflectorPlane.normal.z, reflectorPlane.constant);
+      var pm = virtualCamera.projectionMatrix;
+      q.x = (Math.sign(clipPlane.x) + pm.elements[8]) / pm.elements[0];
+      q.y = (Math.sign(clipPlane.y) + pm.elements[9]) / pm.elements[5];
+      q.z = -1.0;
+      q.w = (1.0 + pm.elements[10]) / pm.elements[14];
+      clipPlane.multiplyScalar(2.0 / clipPlane.dot(q));
+      pm.elements[2] = clipPlane.x;
+      pm.elements[6] = clipPlane.y;
+      pm.elements[10] = clipPlane.z + 1.0 - clipBias;
+      pm.elements[14] = clipPlane.w;
+
+      var prevTarget = r.getRenderTarget();
+      var prevXr = r.xr.enabled;
+      var prevShadow = r.shadowMap.autoUpdate;
+      r.xr.enabled = false;
+      r.shadowMap.autoUpdate = false;
+      r.setRenderTarget(rt);
+      try { r.state.buffers.depth.setMask(true); } catch (e) {}
+      r.clear();
+      r.render(scn, virtualCamera);
+
+      /* soften the mirrored image: horizontal pass, then a slightly longer vertical pass */
+      blurMat.uniforms.tSrc.value = rt.texture;
+      blurMat.uniforms.uStep.value.set(2.2 / rt.width, 0);
+      r.setRenderTarget(rtBlurA);
+      r.render(blurScene, blurCam);
+      blurMat.uniforms.tSrc.value = rtBlurA.texture;
+      blurMat.uniforms.uStep.value.set(0, 3.0 / rt.height);
+      r.setRenderTarget(rtBlurB);
+      r.render(blurScene, blurCam);
+
+      r.xr.enabled = prevXr;
+      r.shadowMap.autoUpdate = prevShadow;
+      r.setRenderTarget(prevTarget);
+      mesh.visible = true;
+    }
+
+    floorReflect = { mesh: mesh, material: mat, uniforms: uniforms, rt: rt, resize: resize, update: update };
+    resize();
   }
 
   /* ───────────────────────── studio scene ───────────────────────── */
@@ -382,100 +837,373 @@
 
     pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
-    envTexture = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    /* instant procedural studio env first; upgraded to the real CC0 HDRI as soon as it loads */
+    envTexture = pmrem.fromScene(buildEnvScene(), 0.035).texture;
     scene.environment = envTexture;
+    studio.envSource = 'procedural';
+    loadHDRIEnv();
 
     carRoot = new THREE.Group();
-    carRoot.position.y = 0.006;
+    carRoot.position.y = 0.008;
     scene.add(carRoot);
 
-    /* —— floor —— */
-    var floorFade = makeFloorFadeTexture();
-    var floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0e14, roughness: 0.32, metalness: 0.58, envMapIntensity: 0.5,
-      transparent: true, alphaMap: floorFade, depthWrite: true
-    });
-    var floor = new THREE.Mesh(new THREE.CircleGeometry(19, 72), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.075;
-    floor.receiveShadow = true;
-    scene.add(floor);
+    var mottleTex = makeFloorTexture();
+    buildBackdrop(mottleTex);
+    buildReflectionFloor(mottleTex);
 
-    /* —— turntable platform —— */
-    var platformMat = new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 0.26, metalness: 0.78, envMapIntensity: 0.85 });
-    var platform = new THREE.Mesh(new THREE.CylinderGeometry(3.16, 3.16, 0.072, 96), platformMat);
-    platform.position.y = -0.036;
-    platform.receiveShadow = true;
-    scene.add(platform);
+    /* —— architectural gallery shell: obsidian marble monolith, concrete walls,
+          recessed skylight coffer, cove wash + warm museum lighting —— */
+    softboxMat = new THREE.MeshBasicMaterial({ color: 0xfff0dc, toneMapped: true, side: THREE.DoubleSide, fog: false });
+    buildGallery();
 
-    /* —— golden turntable ring + glow —— */
-    var ringMat = new THREE.MeshStandardMaterial({ color: 0xd9b46a, metalness: 1, roughness: 0.24, emissive: 0x7a5a22, emissiveIntensity: 0.85, envMapIntensity: 1.6 });
-    var ring = new THREE.Mesh(new THREE.TorusGeometry(3.19, 0.022, 14, 160), ringMat);
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; scene.add(ring);
+    /* —— multi-layer contact shadow: wide penumbra + tight core under the chassis —— */
+    var shadowMatWide = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: 0.56, depthWrite: false, fog: false });
+    var shadowWide = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 8.8), shadowMatWide);
+    shadowWide.rotation.x = -Math.PI / 2; shadowWide.position.y = 0.011; shadowWide.renderOrder = 1; scene.add(shadowWide);
+    var shadowMatTight = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: 0.86, depthWrite: false, fog: false });
+    var shadowTight = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 5.7), shadowMatTight);
+    shadowTight.rotation.x = -Math.PI / 2; shadowTight.position.y = 0.013; shadowTight.renderOrder = 2; scene.add(shadowTight);
 
-    var ringGlow = new THREE.Mesh(new THREE.TorusGeometry(3.19, 0.085, 8, 128),
-      new THREE.MeshBasicMaterial({ color: 0xf2d28a, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false }));
-    ringGlow.rotation.x = -Math.PI / 2; ringGlow.position.y = 0.011; scene.add(ringGlow);
-    studio.ringGlow = ringGlow;
-
-    /* thin accent ring (follows ambient theme) */
-    ringAccent = new THREE.Mesh(new THREE.TorusGeometry(2.68, 0.0075, 8, 140),
-      new THREE.MeshBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
-    ringAccent.rotation.x = -Math.PI / 2; ringAccent.position.y = 0.012; scene.add(ringAccent);
-
-    /* faint outer studio rings */
-    [4.4, 5.8].forEach(function (r) {
-      var rr = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.012, 128),
-        new THREE.MeshBasicMaterial({ color: 0x9fb4d6, transparent: true, opacity: 0.07, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-      rr.rotation.x = -Math.PI / 2; rr.position.y = -0.07; scene.add(rr);
-    });
-
-    /* —— soft contact shadow + light pool under the car —— */
-    var shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4),
-      new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: 0.82, depthWrite: false }));
-    shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = 0.004; scene.add(shadowPlane);
-
-    floorPool = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 9.5),
-      new THREE.MeshBasicMaterial({ map: glowTexture, color: 0x8fc4ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false }));
-    floorPool.rotation.x = -Math.PI / 2; floorPool.position.y = 0.003; scene.add(floorPool);
-
-    /* —— lights —— */
-    var hemi = new THREE.HemisphereLight(0xbcd4ff, 0x0a0c10, 0.42);
+    /* —— lights: warm museum skylight key + hemisphere bounce + warm wall rim —— */
+    var hemi = new THREE.HemisphereLight(0xd9d0c4, 0x9c8870, 0.60);
     scene.add(hemi);
 
-    var key = new THREE.DirectionalLight(0xfff4e6, 2.3);
-    key.position.set(4.6, 7.8, 5.4);
+    var key = new THREE.DirectionalLight(0xfff1e0, 1.42);
+    key.position.set(2.9, 8.6, 3.9);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = -4.6; key.shadow.camera.right = 4.6;
-    key.shadow.camera.top = 4.6; key.shadow.camera.bottom = -4.6;
-    key.shadow.camera.near = 1; key.shadow.camera.far = 26;
-    key.shadow.bias = -0.0005; key.shadow.normalBias = 0.025; key.shadow.radius = 4;
+    key.shadow.mapSize.set(1536, 1536);
+    key.shadow.camera.left = -4.4; key.shadow.camera.right = 4.4;
+    key.shadow.camera.top = 4.4; key.shadow.camera.bottom = -4.4;
+    key.shadow.camera.near = 1; key.shadow.camera.far = 30;
+    key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 4;
     scene.add(key);
 
-    var fill = new THREE.DirectionalLight(0x9fc4ff, 0.65);
-    fill.position.set(-6.5, 4.2, 3.2);
-    scene.add(fill);
-
-    var rim = new THREE.DirectionalLight(0xffffff, 1.25);
-    rim.position.set(-2.5, 5.2, -7.5);
+    var rim = new THREE.DirectionalLight(0xffe8cb, 0.52);
+    rim.position.set(-2.4, 3.15, -7.6);
     scene.add(rim);
 
-    /* themed spot accents (colour changes with ambient theme) */
-    [[4.6, 5.6, -3.4], [-4.6, 5.6, -3.4]].forEach(function (p) {
-      var sp = new THREE.SpotLight(0x6fd3ff, 110, 22, 0.55, 0.85, 1.6);
-      sp.position.set(p[0], p[1], p[2]);
-      sp.target.position.set(0, 0.7, 0);
-      scene.add(sp); scene.add(sp.target);
-      themeSpots.push(sp);
-    });
+    /* warm bounce from the glowing skylight + one wide grazing wash across the marble */
+    var skyBounce = new THREE.PointLight(0xffe8cc, 4.6, 16, 2);
+    skyBounce.position.set(-2.6, 2.75, -2.4);
+    scene.add(skyBounce);
+    var marbleWash = new THREE.SpotLight(0xffd9a6, 9, 12, 1.02, 0.92, 1.5);
+    marbleWash.position.set(-4.5, 3.15, -6.3);
+    marbleWash.target.position.set(-4.7, 0.9, -8.62);
+    scene.add(marbleWash); scene.add(marbleWash.target);
 
     /* headlight beams (attached to carRoot, re-positioned per model) */
     for (var i = 0; i < 2; i++) {
-      var hs = new THREE.SpotLight(0xfff1d6, 0, 20, 0.4, 0.62, 1.5);
+      var hs = new THREE.SpotLight(0xfff1d6, 0, 20, 0.42, 0.7, 1.5);
       hs.target.position.set(0, 0.05, 9);
       carRoot.add(hs); carRoot.add(hs.target);
       headSpots.push(hs);
+    }
+
+    applyStudioTheme();
+  }
+
+  /* ───────────────────── obsidian marble museum gallery ───────────────────── */
+
+  function makeWashTexture() {
+    var c = document.createElement('canvas'); c.width = 8; c.height = 256;
+    var g = c.getContext('2d');
+    var gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.12, 'rgba(255,255,255,0.70)');
+    gr.addColorStop(0.36, 'rgba(255,255,255,0.32)');
+    gr.addColorStop(0.68, 'rgba(255,255,255,0.09)');
+    gr.addColorStop(1.0, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
+    var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+  }
+
+  /* plane with metric UVs (1 UV unit = s metres) so one tiling texture keeps its scale on every wall */
+  function uvQuad(w, h, s, ox, oy) {
+    var geo = new THREE.PlaneGeometry(w, h);
+    var uv = geo.attributes.uv;
+    for (var i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * w / s + (ox || 0), uv.getY(i) * h / s + (oy || 0));
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+  /* per-face metric UVs for boxes (three BoxGeometry: 6 faces x 4 verts) */
+  function uvBox(geo, w, h, d, s, ox, oy) {
+    var uv = geo.attributes.uv;
+    var dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (var f = 0; f < 6; f++) {
+      for (var k = 0; k < 4; k++) {
+        var i = f * 4 + k;
+        uv.setXY(i, uv.getX(i) * dims[f][0] / s + (ox || 0), uv.getY(i) * dims[f][1] / s + (oy || 0));
+      }
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  function loadGalleryTextures() {
+    if (!THREE.TextureLoader) return;
+    var loader = new THREE.TextureLoader();
+    var aniso = 4;
+    try { aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    loader.load('assets/marble-wall.jpg', function (tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.MirroredRepeatWrapping;   // book-matched feature wall
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2.0, 1.12);
+      tex.offset.set(0, 0.015);
+      tex.anisotropy = aniso;
+      if (!galMats) return;
+      galMats.marble.map = tex;
+      galMats.marble.bumpMap = tex;
+      galMats.marble.bumpScale = 0.018;
+      galMats.marble.color.setHex(0xffffff);
+      galMats.marble.needsUpdate = true;
+      studio.marbleSource = 'texture';
+    }, undefined, function () { studio.marbleSource = 'flat'; });
+    loader.load('assets/concrete-wall.jpg', function (tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = aniso;
+      if (!galMats) return;
+      galMats.concrete.map = tex; galMats.concrete.needsUpdate = true;
+      galMats.concreteLight.map = tex; galMats.concreteLight.needsUpdate = true;
+      galMats.panel.map = tex; galMats.panel.needsUpdate = true;
+      studio.concreteSource = 'texture';
+    }, undefined, function () { studio.concreteSource = 'flat'; });
+  }
+
+  function buildGallery() {
+    var g = new THREE.Group(); g.name = 'obsidianGallery'; scene.add(g);
+    studio.gallery = g;
+
+    var UV = 4.4;
+    /* materials (textures are attached asynchronously by loadGalleryTextures) */
+    var concrete = new THREE.MeshStandardMaterial({ color: 0xbeb7ab, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.3 });
+    var concreteLight = new THREE.MeshStandardMaterial({ color: 0xd2cdc3, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.24 });
+    var panel = new THREE.MeshStandardMaterial({ color: 0x625d57, roughness: 0.52, metalness: 0.30, envMapIntensity: 0.45 });
+    var bronze = new THREE.MeshStandardMaterial({ color: 0x171512, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.55 });
+    var marble = new THREE.MeshPhysicalMaterial({
+      color: 0x1d1d1c, roughness: 0.26, metalness: 0.0,
+      clearcoat: 0.60, clearcoatRoughness: 0.20, reflectivity: 0.55,
+      envMapIntensity: 0.22, specularIntensity: 1.0
+    });
+    galMats = { concrete: concrete, concreteLight: concreteLight, panel: panel, bronze: bronze, marble: marble };
+
+    coveStripMat = new THREE.MeshBasicMaterial({ color: 0xffe6c4, toneMapped: true, side: THREE.DoubleSide, fog: false });
+    coveStripMat.color.setRGB(1.18, 0.96, 0.72);
+    coveWashMat = new THREE.MeshBasicMaterial({
+      map: makeWashTexture(), color: new THREE.Color().setRGB(0.13, 0.092, 0.050),
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      toneMapped: false, fog: false, side: THREE.DoubleSide
+    });
+
+    var C = ROOM.ceil, CT = ROOM.cofferTop, CO = ROOM.coffer, MB = ROOM.marble;
+    var xMin = ROOM.xMin, xMax = ROOM.xMax, zB = ROOM.zBack, zF = ROOM.zFront;
+
+    function mesh(geo, mat) { return new THREE.Mesh(geo, mat); }
+
+    /* —— wall assembly helpers (wall group local +Z points into the room) —— */
+    function addWall(gx, gz, rotY, a, b, ox, oy) {
+      var grp = new THREE.Group();
+      grp.position.set(gx, 0, gz); grp.rotation.y = rotY;
+      var len = b - a, mid = (a + b) / 2;
+      var wm = mesh(uvQuad(len, C, UV, ox || 0, oy || 0), concrete);
+      wm.position.set(mid, C / 2, 0); wm.receiveShadow = true;
+      grp.add(wm);
+      grp.userData = { a: a, b: b };
+      g.add(grp);
+      return grp;
+    }
+    function addPanels(grp, a, b, seed) {
+      var len = b - a;
+      var n = Math.max(1, Math.round(len / 2.75));
+      var gap = 0.035;
+      var pw = (len - gap * (n - 1)) / n;
+      for (var i = 0; i < n; i++) {
+        var pm = mesh(uvBox(new THREE.BoxGeometry(pw, ROOM.wainH, 0.05), pw, ROOM.wainH, 0.05, 2.6, seed + i * 0.37, 0.13), panel);
+        pm.position.set(a + pw / 2 + i * (pw + gap), ROOM.wainH / 2, 0.027);
+        grp.add(pm);
+      }
+    }
+    function addPilaster(grp, lx, w, d, ox) {
+      var pm = mesh(uvBox(new THREE.BoxGeometry(w, C, d), w, C, d, UV, ox || 0.2, 0.4), concrete);
+      pm.position.set(lx, C / 2, d / 2);
+      pm.receiveShadow = true;
+      grp.add(pm);
+      return pm;
+    }
+    function addCove(grp, a, b, yTop, h) {
+      var len = b - a, mid = (a + b) / 2;
+      var strip = mesh(new THREE.PlaneGeometry(len, 0.075), coveStripMat);
+      strip.position.set(mid, yTop - 0.062, 0.05);
+      grp.add(strip);
+      var wash = mesh(new THREE.PlaneGeometry(len, h), coveWashMat);
+      wash.position.set(mid, yTop - 0.03 - h / 2, 0.034);
+      grp.add(wash);
+    }
+
+    /* —— LEFT wall (x = xMin, faces +X; local +X = world -Z) —— */
+    var wallL = addWall(xMin, 0, Math.PI / 2, -zF, -zB, 0.11, 0.23);
+    addPanels(wallL, -zF + 0.12, -zB - 0.12, 0.0);
+    addCove(wallL, -zF + 0.05, -zB - 0.05, C, 1.3);
+    [-7.6, -3.9, -0.2, 3.5, 7.2, 10.9].forEach(function (wz, i) { addPilaster(wallL, -wz, 0.78, 0.5, i * 0.61); });
+
+    /* —— RIGHT wall (x = xMax, faces -X; local +X = world +Z) —— */
+    var wallR = addWall(xMax, 0, -Math.PI / 2, zB, zF, 0.37, 0.51);
+    addPanels(wallR, zB + 0.12, zF - 0.12, 0.4);
+    addCove(wallR, zB + 0.05, zF - 0.05, C, 1.3);
+    [-7.6, -3.9, -0.2, 3.5, 7.2, 10.9].forEach(function (wz, i) { addPilaster(wallR, wz, 0.78, 0.5, 0.5 + i * 0.61); });
+
+    /* —— FRONT wall (z = zFront, faces -Z; local +X = world -X) —— */
+    var wallF = addWall(0, zF, Math.PI, -xMax, -xMin, 0.71, 0.83);
+    addPanels(wallF, -xMax + 0.12, -xMin - 0.12, 0.8);
+    addCove(wallF, -xMax + 0.05, -xMin - 0.05, C, 1.3);
+    [-10.2, -5.1, 0, 5.1, 10.2].forEach(function (wx, i) { addPilaster(wallF, -wx, 0.78, 0.5, 0.3 + i * 0.61); });
+    /* monumental bronze-framed entry portal on the front wall */
+    (function () {
+      var pw = 4.6, ph = 2.78, pz = 0.03;
+      var frame = mesh(uvBox(new THREE.BoxGeometry(pw + 0.3, ph + 0.15, 0.14), pw, ph, 0.14, 3, 0, 0), bronze);
+      frame.position.set(0, (ph + 0.15) / 2, pz + 0.07); wallF.add(frame);
+      var glass = mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshStandardMaterial({ color: 0x1a1713, roughness: 0.18, metalness: 0.65, envMapIntensity: 0.9 }));
+      glass.position.set(0, ph / 2, pz + 0.145); wallF.add(glass);
+      var slitMat = new THREE.MeshBasicMaterial({ color: 0xffd9a8, toneMapped: true, fog: false });
+      slitMat.color.setRGB(1.25, 1.0, 0.72);
+      [-1, 1].forEach(function (sx) {
+        var slit = mesh(new THREE.PlaneGeometry(0.045, ph - 0.3), slitMat);
+        slit.position.set(sx * 0.22, ph / 2, pz + 0.155); wallF.add(slit);
+      });
+    })();
+
+    /* —— BACK wall (z = zBack, faces +Z) —— */
+    var wallB = addWall(0, zB, 0, xMin, xMax, 0.0, 0.0);
+    /* concrete flanks + dark wainscot + cove, left and right of the feature monolith */
+    addPanels(wallB, xMin + 0.1, MB.x0 - 1.35, 1.2);
+    addPanels(wallB, MB.x1 + 1.25, xMax - 0.1, 1.6);
+    addCove(wallB, xMin + 0.05, MB.x0 - 1.3, C, 1.3);
+    addCove(wallB, MB.x1 + 1.2, xMax - 0.05, C, 1.3);
+
+    /* square concrete columns flanking the marble monolith */
+    [[-9.95, 0.3], [0.28, 0.9]].forEach(function (cdef) {
+      var cm = mesh(uvBox(new THREE.BoxGeometry(0.95, C, 1.05), 0.95, C, 1.05, UV, cdef[1], 0.25), concrete);
+      cm.position.set(cdef[0], C / 2, zB + 0.525);
+      cm.receiveShadow = true;
+      g.add(cm);
+    });
+
+    /* —— NERO MARQUINA MARBLE MONOLITH (the star feature) —— */
+    var mw = MB.x1 - MB.x0, mcx = (MB.x0 + MB.x1) / 2;
+    var monolith = mesh(new THREE.BoxGeometry(mw, MB.y1, 0.28), marble);
+    monolith.position.set(mcx, MB.y1 / 2, MB.front - 0.14);
+    monolith.receiveShadow = true;
+    g.add(monolith);
+    /* dark bronze header band capping the monolith up to the ceiling */
+    var header = mesh(new THREE.BoxGeometry(mw + 0.5, C - MB.y1 + 0.01, 0.44), bronze);
+    header.position.set(mcx, (C + MB.y1) / 2, MB.front - 0.44 / 2 + 0.08);
+    g.add(header);
+    /* warm LED line tucked under the header + wash grazing the top of the marble */
+    var mStrip = mesh(new THREE.PlaneGeometry(mw - 0.1, 0.045), coveStripMat);
+    mStrip.position.set(mcx, MB.y1 - 0.045, MB.front + 0.052);
+    g.add(mStrip);
+    var mWash = mesh(new THREE.PlaneGeometry(mw, 0.85), coveWashMat);
+    mWash.position.set(mcx, MB.y1 - 0.02 - 0.425, MB.front + 0.02);
+    g.add(mWash);
+
+    /* —— CEILING with recessed skylight coffer —— */
+    function ceilSlab(x0, x1, z0, z1) {
+      var w = x1 - x0, d = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      var sm = mesh(uvQuad(w, d, UV, mx / UV, mz / UV), concreteLight);
+      sm.rotation.x = Math.PI / 2;
+      sm.position.set(mx, C, mz);
+      g.add(sm);
+    }
+    ceilSlab(xMin, CO.x0, zB, zF);
+    ceilSlab(CO.x1, xMax, zB, zF);
+    ceilSlab(CO.x0, CO.x1, zB, CO.z0);
+    ceilSlab(CO.x0, CO.x1, CO.z1, zF);
+
+    /* coffer interior: concrete sides + top, glowing skylight diffuser, bronze mullions */
+    var cw = CO.x1 - CO.x0, cd = CO.z1 - CO.z0, cmx = (CO.x0 + CO.x1) / 2, cmz = (CO.z0 + CO.z1) / 2;
+    var ch = CT - C;
+    function cofferWall(w, x, z, rotY) {
+      var m = mesh(uvQuad(w, ch, UV, 0.5, 0.2), concreteLight);
+      m.position.set(x, C + ch / 2, z);
+      m.rotation.y = rotY;
+      g.add(m);
+    }
+    cofferWall(cw, cmx, CO.z0, 0);
+    cofferWall(cw, cmx, CO.z1, Math.PI);
+    cofferWall(cd, CO.x0, cmz, Math.PI / 2);
+    cofferWall(cd, CO.x1, cmz, -Math.PI / 2);
+    var cTop = mesh(uvQuad(cw, cd, UV, 1.1, 0.3), concreteLight);
+    cTop.rotation.x = Math.PI / 2;
+    cTop.position.set(cmx, CT + 0.01, cmz);
+    g.add(cTop);
+    var inset = 0.34;
+    var diffuser = mesh(new THREE.PlaneGeometry(cw - inset * 2, cd - inset * 2), softboxMat);
+    diffuser.rotation.x = Math.PI / 2;
+    diffuser.position.set(cmx, CT - 0.03, cmz);
+    g.add(diffuser);
+    /* bronze skylight glazing bars */
+    for (var bi = 1; bi <= 2; bi++) {
+      var bx = CO.x0 + cw * bi / 3;
+      var barZ = mesh(new THREE.BoxGeometry(0.07, 0.1, cd - inset * 2), bronze);
+      barZ.position.set(bx, CT - 0.1, cmz); g.add(barZ);
+      var bz = CO.z0 + cd * bi / 3;
+      var barX = mesh(new THREE.BoxGeometry(cw - inset * 2, 0.1, 0.07), bronze);
+      barX.position.set(cmx, CT - 0.1, bz); g.add(barX);
+    }
+    /* crisp dark shadow-gap trim around the coffer opening */
+    (function () {
+      var t = 0.09, y = C - 0.028;
+      var tA = mesh(new THREE.BoxGeometry(cw + t * 2, 0.055, t), bronze); tA.position.set(cmx, y, CO.z0 - t / 2); g.add(tA);
+      var tB = mesh(new THREE.BoxGeometry(cw + t * 2, 0.055, t), bronze); tB.position.set(cmx, y, CO.z1 + t / 2); g.add(tB);
+      var tC = mesh(new THREE.BoxGeometry(t, 0.055, cd), bronze); tC.position.set(CO.x0 - t / 2, y, cmz); g.add(tC);
+      var tD = mesh(new THREE.BoxGeometry(t, 0.055, cd), bronze); tD.position.set(CO.x1 + t / 2, y, cmz); g.add(tD);
+    })();
+
+    /* —— ceiling perimeter cove wash on the coffer reveal (soft warm halo) —— */
+    (function () {
+      var h = 0.9;
+      var wN = mesh(new THREE.PlaneGeometry(cw - 0.1, h), coveWashMat);
+      wN.position.set(cmx, C + h / 2 + 0.02, CO.z0 + 0.02); g.add(wN);
+      var wS = mesh(new THREE.PlaneGeometry(cw - 0.1, h), coveWashMat);
+      wS.position.set(cmx, C + h / 2 + 0.02, CO.z1 - 0.02); wS.rotation.y = Math.PI; g.add(wS);
+      var wW = mesh(new THREE.PlaneGeometry(cd - 0.1, h), coveWashMat);
+      wW.position.set(CO.x0 + 0.02, C + h / 2 + 0.02, cmz); wW.rotation.y = Math.PI / 2; g.add(wW);
+      var wE = mesh(new THREE.PlaneGeometry(cd - 0.1, h), coveWashMat);
+      wE.position.set(CO.x1 - 0.02, C + h / 2 + 0.02, cmz); wE.rotation.y = -Math.PI / 2; g.add(wE);
+    })();
+
+    loadGalleryTextures();
+  }
+
+  /* Theme accent on the gallery: cove LED strips + wall-wash take a gentle tint,
+     the skylight stays warm-white. Default (index 0) stays faithfully warm. */
+  function applyStudioTheme() {
+    var a = AMBIENTS[state.ambient] || AMBIENTS[0];
+    var acc = new THREE.Color(a.rgb);
+    var kTint = state.ambient === 0 ? 0.10 : 0.46;
+    var glow = new THREE.Color().setRGB(1.0, 0.80, 0.58).lerp(acc, 0.26).multiplyScalar(0.022);
+    var pool = new THREE.Color().setRGB(1.0, 0.80, 0.58).lerp(acc, 0.22).multiplyScalar(0.014);
+    if (domeMat) {
+      domeMat.uniforms.uGlow.value.copy(glow);
+      domeMat.uniforms.uPool.value.copy(pool);
+      if (floorReflect) {
+        var far = new THREE.Color('#0b0b0b').add(glow);
+        floorReflect.uniforms.uFar.value.copy(far);
+      }
+    }
+    if (softboxMat) {
+      softboxMat.color.copy(new THREE.Color(0xfff0dc).lerp(acc, 0.055));
+    }
+    if (coveStripMat) {
+      coveStripMat.color.copy(new THREE.Color().setRGB(1.18, 0.96, 0.72)
+        .lerp(new THREE.Color().setRGB(acc.r * 1.7, acc.g * 1.7, acc.b * 1.7), kTint));
+    }
+    if (coveWashMat) {
+      coveWashMat.color.copy(new THREE.Color().setRGB(0.13, 0.092, 0.050)
+        .lerp(new THREE.Color().setRGB(acc.r * 0.22, acc.g * 0.22, acc.b * 0.22), kTint));
     }
   }
 
@@ -485,42 +1213,58 @@
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x05070b, 0.022);
+    scene.fog = new THREE.FogExp2(0x100e0c, 0.016);
 
-    camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 120);
+    camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 140);
     camera.position.set(3.6, 2.0, 5.8);
+    var _baseUpdateProj = THREE.PerspectiveCamera.prototype.updateProjectionMatrix;
+    camera.updateProjectionMatrix = function () {
+      _baseUpdateProj.call(this);
+      var e = this.projectionMatrix.elements;
+      if (frameOffset.x !== 0) e[8] = -frameOffset.x;
+      if (frameOffset.y !== 0) e[9] = -frameOffset.y;
+    };
 
     controls = new THREE.OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.078;
     controls.enablePan = false;
     controls.minDistance = 2.2;
-    controls.maxDistance = 22;
-    controls.minPolarAngle = 0.22;
+    controls.maxDistance = 12.0;
+    controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = Math.PI / 2 - 0.035;
     controls.rotateSpeed = 0.82;
     controls.zoomSpeed = 0.86;
-    controls.autoRotateSpeed = 1.45;
+    controls.autoRotateSpeed = 1.25;
     controls.target.set(0, 0.6, 0);
 
+    // any user touch / drag / wheel immediately stops an active camera flight
     controls.addEventListener('start', function () {
+      cancelTween();
       if (state.spin) setSpin(false);
       state.preset = null;
       updateViewBar();
       hideHintSoon();
     });
+    canvas.addEventListener('wheel', function () { cancelTween(); }, { capture: true, passive: true });
 
     canvas.addEventListener('webglcontextlost', function (ev) {
       ev.preventDefault();
       showToast('ارتباط با کارت گرافیک قطع شد؛ در حال بازسازی نمای سه‌بعدی…');
     });
     canvas.addEventListener('webglcontextrestored', function () {
+      /* the PMREM environment lives in a render target and is lost with the
+         context — rebuild it so reflections and IBL come back fully */
+      try {
+        if (studio.envSource === 'hdri') { loadHDRIEnv(); }
+        else if (pmrem) { envTexture = pmrem.fromScene(buildEnvScene(), 0.035).texture; scene.environment = envTexture; }
+      } catch (e) {}
       if (current) { applyLights(); applyPaintOnMaterials(); }
     });
 
@@ -529,20 +1273,67 @@
 
   /* ───────────────────────── sizing & camera fit ───────────────────────── */
 
+  var isWideMq = window.matchMedia('(min-width:900px),(orientation:landscape) and (min-width:700px)');
+  function isWide() { return isWideMq.matches; }
+
+  var frameOffset = { x: 0, y: 0 };   // projection-centre shift in NDC (cx, cy)
+
+  /* Free (unobstructed) region of the stage in CSS px → NDC bounds + the pixel
+     view-offset that slides the projection centre into that region. */
+  function computeFrame() {
+    var w = stage.clientWidth || 360, h = stage.clientHeight || 480;
+    var wide = isWide();
+    var sr = stage.getBoundingClientRect();
+    var pad = wide ? 18 : 10;
+    var left = pad, right = w - pad, top = pad, bottom = h - pad;
+    if (topbar) {
+      var tr = topbar.getBoundingClientRect();
+      if (tr.height) top = Math.max(top, tr.bottom - sr.top + (wide ? 4 : 8));
+    }
+    var dr = dock.getBoundingClientRect();
+    if (wide) {
+      if (dr.width) right = Math.min(right, dr.left - sr.left - 22);
+      if (viewBar && viewBar.offsetParent !== null) {
+        var vb = viewBar.getBoundingClientRect();
+        if (vb.height) bottom = Math.min(bottom, vb.top - sr.top - 10);
+      } else {
+        bottom = h - 26;
+      }
+    } else {
+      if (dr.height) bottom = Math.min(bottom, dr.top - sr.top - 4);
+    }
+    if (right - left < w * 0.32) right = w - pad;
+    if (bottom - top < h * 0.22) bottom = h - pad;
+    var cx = ((left + right) / w) - 1;
+    var cy = 1 - ((top + bottom) / h);
+    var halfW = (right - left) / w;
+    var halfH = (bottom - top) / h;
+    return { w: w, h: h, cx: cx, cy: cy, halfW: halfW, halfH: halfH };
+  }
+
+  /* Off-axis lens shift: moves the projection centre to the free region's centre
+     (cx, cy in NDC) without changing the FOV, so the car sits left-of-centre on
+     desktop / above the card on mobile while OrbitControls still orbits its centre. */
+  function applyViewOffset() {
+    if (camera) camera.updateProjectionMatrix();
+  }
+
   function resizeRenderer() {
     var w = stage.clientWidth || 360;
     var h = stage.clientHeight || 480;
     renderer.setSize(w, h, false);
-    if (camera) {
-      camera.aspect = w / Math.max(1, h);
-      camera.updateProjectionMatrix();
-    }
+    if (floorReflect) floorReflect.resize();
+    if (camera) camera.aspect = w / Math.max(1, h);
+    var fr = computeFrame();
+    frameOffset.x = fr.cx; frameOffset.y = fr.cy;
+    applyViewOffset();
   }
 
   var _fitF = new THREE.Vector3(), _fitR = new THREE.Vector3(), _fitU = new THREE.Vector3(), _fitUp = new THREE.Vector3(0, 1, 0);
 
   /* Solve camera position + look target for a preset so the car (or its front region)
-     is centred and fully inside the stage on any aspect ratio. */
+     fits the free region of the stage on any aspect ratio. The camera always orbits
+     the car's true centre; the lateral/vertical offset is done with setViewOffset. */
   function fitPreset(name) {
     var p = PRESETS[name] || PRESETS.hero;
     var box = (current && current.worldBox) ? current.worldBox : new THREE.Box3(new THREE.Vector3(-1, 0, -2.44), new THREE.Vector3(1, 1.5, 2.44));
@@ -555,8 +1346,13 @@
     }
     var w = stage.clientWidth || 360, h = stage.clientHeight || 480;
     var aspect = w / Math.max(1, h);
-    var vHalf = (BASE_FOV * Math.PI / 180) / 2;
+    var vHalf = (baseFov() * Math.PI / 180) / 2;
+    var fr = computeFrame();
     var tanV = Math.tan(vHalf), tanH = tanV * aspect;
+    var fx = p.fillX || 0.93;
+    if (!isWide()) fx = Math.min(0.985, fx + 0.05);
+    var marginX = clamp(fr.halfW * fx, 0.12, 0.985);
+    var marginY = clamp(fr.halfH * (p.fillY || 0.84), 0.10, 0.985);
     var az = p.az * Math.PI / 180, el = p.el * Math.PI / 180;
     var dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     var T = new THREE.Vector3((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
@@ -567,9 +1363,8 @@
       });
     });
     var r = Math.max(max.z - min.z, max.x - min.x, 2) * 1.4;
-    var marginX = p.mx || 0.9, marginY = p.my || 0.86;
     var P = T.clone().addScaledVector(dir, r);
-    for (var it = 0; it < 5; it++) {
+    for (var it = 0; it < 6; it++) {
       P.copy(T).addScaledVector(dir, r);
       _fitF.copy(dir).multiplyScalar(-1);
       _fitR.crossVectors(_fitF, _fitUp).normalize();
@@ -601,18 +1396,20 @@
     var fit = fitPreset(p);
     var target = fit.target, pos = fit.pos;
     state.preset = p;
+    lastFrameKey = frameKey();
     updateViewBar();
     if (opts.instant) {
       cancelTween();
       camera.position.copy(pos);
       controls.target.copy(target);
-      camera.fov = BASE_FOV;
-      camera.updateProjectionMatrix();
+      camera.fov = baseFov();
+      applyViewOffset();
       camera.lookAt(target);
       controls.enabled = true;
       controls.update();
     } else {
-      flyTo(pos, target, BASE_FOV, opts.dur || 950);
+      controls.enabled = true;
+      flyTo(pos, target, baseFov(), opts.dur || 1050, opts.onDone || null, opts.arc || 0);
     }
   }
 
@@ -623,10 +1420,23 @@
       p1: pos.clone(), t1: target.clone(), f1: fov,
       start: performance.now(), dur: dur || 900, onDone: onDone || null, arc: arcUp || 0
     };
-    controls.enabled = false;
   }
 
   function cancelTween() { tween = null; }
+
+  /* Jump an in-flight transition to its destination (used when the user grabs
+     the camera mid-flight inside the cabin, so the camera never fights them). */
+  function finishTween() {
+    if (!tween) return;
+    var tw = tween; tween = null;
+    camera.position.copy(tw.p1);
+    controls.target.copy(tw.t1);
+    camera.fov = tw.f1;
+    camera.updateProjectionMatrix();
+    camera.lookAt(tw.t1);
+    if (tw.onDone) tw.onDone();
+    if (!state.inCockpit) { controls.enabled = true; controls.update(); }
+  }
 
   /* ───────────────────────── cockpit look ───────────────────────── */
 
@@ -641,13 +1451,13 @@
     var dir = new THREE.Vector3().setFromSpherical(sph);
     camera.position.copy(pos);
     camera.lookAt(pos.clone().add(dir));
+    controls.target.copy(pos.clone().add(dir));
   }
 
   function enterCockpit(instant) {
     if (!current || state.inCockpit) return;
     state.inCockpit = true;
     setSpin(false);
-    cancelTween();
     controls.enabled = false;
     stage.classList.add('cockpit');
     cockpit.yaw = 0; cockpit.pitch = 0;
@@ -655,12 +1465,15 @@
     var pos = new THREE.Vector3(c.pos[0], c.pos[1], c.pos[2]);
     var tgt = new THREE.Vector3(c.target[0], c.target[1], c.target[2]);
     if (instant) {
-      camera.position.copy(pos); camera.fov = c.fov; camera.updateProjectionMatrix(); applyCockpitLook();
+      cancelTween();
+      camera.position.copy(pos); controls.target.copy(tgt); camera.fov = c.fov;
+      camera.updateProjectionMatrix();
+      applyCockpitLook();
     } else {
-      camera.fov = c.fov;
-      flyTo(pos, tgt, c.fov, 1350, function () { applyCockpitLook(); });
+      flyTo(pos, tgt, c.fov, 1500, function () { controls.target.copy(tgt); applyCockpitLook(); });
     }
     updateActionButtons();
+    updateViewBar();
     updateHint();
   }
 
@@ -672,6 +1485,7 @@
     state.inCockpit = false;
     stage.classList.remove('cockpit');
     var name = thenPreset || state.preset || 'hero';
+    if (!PRESETS[name]) name = 'hero';
     var fit = fitPreset(name);
     var target = fit.target, pos = fit.pos;
     state.preset = name;
@@ -679,10 +1493,11 @@
     if (instant) {
       cancelTween();
       camera.position.copy(pos); controls.target.copy(target);
-      camera.fov = BASE_FOV; camera.updateProjectionMatrix(); camera.lookAt(target);
+      camera.fov = baseFov(); applyViewOffset(); camera.lookAt(target);
       controls.enabled = true; controls.update();
     } else {
-      flyTo(pos, target, BASE_FOV, 1150, null, 0.35);
+      controls.enabled = true;
+      flyTo(pos, target, baseFov(), 1250, null, 0.28);
     }
     updateActionButtons();
     updateHint();
@@ -821,7 +1636,9 @@
 
     /* —— materials: env intensity, glass tweaks， paint upgrade —— */
     var mats = collectMaterials(sceneRoot);
-    mats.forEach(function (m) { if (m.envMapIntensity !== undefined) m.envMapIntensity = 1.0; });
+    mats.forEach(function (m) {
+      if (m.envMapIntensity !== undefined) m.envMapIntensity = (m.metalness !== undefined && m.metalness > 0.72) ? 1.28 : 1.0;
+    });
 
     (cfg.glass || []).forEach(function (rule) {
       mats.forEach(function (m) {
@@ -850,8 +1667,8 @@
         var pm = new THREE.MeshPhysicalMaterial({
           name: (m.name || 'paint') + ' (clearcoat)',
           color: new THREE.Color(0xffffff),
-          metalness: 0.8, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.05,
-          envMapIntensity: 1.12,
+          metalness: 0.8, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04,
+          envMapIntensity: 1.22, reflectivity: 0.9,
           map: m.map || null,
           normalMap: m.normalMap || null,
           normalScale: m.normalScale ? m.normalScale.clone() : new THREE.Vector2(1, 1),
@@ -986,19 +1803,20 @@
       m.metalness = p.metal;
       m.roughness = p.rough;
       m.clearcoat = p.clear;
-      m.clearcoatRoughness = p.clearR || 0.05;
-      m.envMapIntensity = state.lightsOn ? 1.2 : 1.08;
+      m.clearcoatRoughness = p.clearR || 0.04;
+      m.envMapIntensity = (p.env || 1.25) * (state.lightsOn ? 1.05 : 1.0);
+      m.needsUpdate = true;
     });
   }
 
   function applyLights() {
     if (current) {
       current.lightMats.forEach(function (lm) {
-        lm.mat.emissiveIntensity = state.lightsOn ? (lm.group === 'front' ? 2.3 : lm.group === 'rear' ? 1.35 : 1.1) : 0;
+        lm.mat.emissiveIntensity = state.lightsOn ? (lm.group === 'front' ? 2.4 : lm.group === 'rear' ? 1.4 : 1.1) : 0;
       });
       current.glows.forEach(function (g) { g.material.opacity = state.lightsOn ? 0.9 : 0; });
     }
-    headSpots.forEach(function (s) { s.intensity = state.lightsOn ? 60 : 0; });
+    headSpots.forEach(function (s) { s.intensity = state.lightsOn ? 55 : 0; });
     updateActionButtons();
   }
 
@@ -1006,6 +1824,7 @@
     state.lightsOn = !!on;
     store('showroom3d.lights', state.lightsOn ? '1' : '0');
     applyLights();
+    applyPaintOnMaterials();
     flashHint(state.lightsOn ? 'چراغ‌های جلو روشن شد' : 'چراغ‌ها خاموش شد');
   }
 
@@ -1014,21 +1833,19 @@
     html.style.setProperty('--accent', a.css);
     html.style.setProperty('--accent-soft', hexToRgba(a.css, 0.24));
     themeSpots.forEach(function (sp) { sp.color.setHex(a.rgb); });
-    if (ringAccent) ringAccent.material.color.setHex(a.rgb);
+    var stripK = state.ambient === 0 ? 0.10 : 0.42;
+    themeStrips.forEach(function (st) { if (st.material) st.material.color.setHex(0xffe9cd).lerp(new THREE.Color(a.rgb), stripK); });
     if (floorPool) floorPool.material.color.setHex(a.rgb);
-    if (ambName3d) ambName3d.textContent = a.name;
-    $$('#ambRow3d .swatch').forEach(function (b, idx) {
-      var on = idx === state.ambient;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', String(on));
-    });
+    if (floorRing) floorRing.material.color.setHex(a.rgb);
+    if (typeof applyStudioTheme === 'function') applyStudioTheme();
+    if (themeDot3d) themeDot3d.style.background = a.dot;
+    if (btnTheme3d) btnTheme3d.setAttribute('aria-label', 'تم نور: ' + a.name);
   }
 
   function applyAmbient(i, save) {
-    state.ambient = clamp(i, 0, AMBIENTS.length - 1);
+    state.ambient = ((i % AMBIENTS.length) + AMBIENTS.length) % AMBIENTS.length;
     setTheme(state.ambient);
-    updateSummary();
-    if (save) { store('showroom3d.ambient', AMBIENTS[state.ambient].id); flashHint('نور محیطی: ' + AMBIENTS[state.ambient].name); }
+    if (save) { store('showroom3d.ambient', AMBIENTS[state.ambient].id); flashHint('تم نور: ' + AMBIENTS[state.ambient].name); }
   }
 
   function applyPaint(i, save) {
@@ -1041,14 +1858,7 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
-    updateSummary();
-    if (save) { store('showroom3d.paint', p.id); flashHint('رنگ بدنه: ' + p.full); }
-  }
-
-  function updateSummary() {
-    if (!summaryNote3d || !current) return;
-    var p = PAINTS[state.paint], a = AMBIENTS[state.ambient];
-    summaryNote3d.innerHTML = 'مدل: <b>' + current.config.fa + '</b> • رنگ: <b>' + p.full + '</b> • نور محیطی: <b>' + a.name + '</b> • چراغ‌ها: <b>' + (state.lightsOn ? 'روشن' : 'خاموش') + '</b>';
+    if (save) { store('showroom3d.paint2', p.id); flashHint('رنگ بدنه: ' + p.full); }
   }
 
   /* ───────────────────────── doors ───────────────────────── */
@@ -1087,13 +1897,12 @@
 
   /* ───────────────────────── hint / toast / loading ───────────────────────── */
 
-  var HINTS = {
-    orbit: 'برای گردش، بکشید • برای زوم، دو انگشت یا اسکرول',
-    cockpit: 'برای نگاه به اطراف کابین، بکشید'
-  };
+  function orbitHint() {
+    return isWide() ? 'برای گردش بکشید • برای زوم اسکرول کنید' : 'برای گردش، بکشید • برای زوم، دو انگشت';
+  }
   function updateHint() {
     if (!hintEl) return;
-    hintEl.textContent = state.inCockpit ? HINTS.cockpit : HINTS.orbit;
+    hintEl.textContent = state.inCockpit ? 'برای نگاه به اطراف کابین، بکشید' : orbitHint();
     hintEl.classList.remove('hide');
     clearTimeout(hintTimer);
     hintTimer = setTimeout(function () { hintEl.classList.add('hide'); }, 7000);
@@ -1107,7 +1916,7 @@
     hintEl.textContent = msg;
     hintEl.classList.remove('hide');
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(function () { hintEl.classList.add('hide'); hintEl.textContent = state.inCockpit ? HINTS.cockpit : HINTS.orbit; }, 2400);
+    hintTimer = setTimeout(function () { hintEl.classList.add('hide'); hintEl.textContent = state.inCockpit ? 'برای نگاه به اطراف کابین، بکشید' : orbitHint(); }, 2400);
   }
   function showToast(msg) {
     if (!toastEl) return;
@@ -1135,7 +1944,7 @@
       b.className = 'model-chip';
       b.dataset.id = m.id;
       b.setAttribute('aria-label', m.fa + ' — ' + m.sub);
-      b.innerHTML = '<b>' + m.short + '</b><small>' + m.tag + '</small>';
+      b.innerHTML = '<b>' + m.short + '</b>';
       b.addEventListener('click', function () { selectModel(m.id); });
       modelRail.appendChild(b);
     });
@@ -1157,19 +1966,23 @@
     PAINTS.forEach(function (p, i) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'swatch'; b.dataset.id = p.id;
-      b.setAttribute('aria-label', p.full);
-      b.innerHTML = '<span class="dot" style="background:' + p.dot + '"></span><span>' + p.name + '</span>';
+      b.setAttribute('aria-label', p.full); b.title = p.full;
+      b.innerHTML = '<span class="dot" style="background:' + p.dot + '"></span>';
       b.addEventListener('click', function () { applyPaint(i, true); });
       paintRow3d.appendChild(b);
     });
-    ambRow3d.innerHTML = '';
-    AMBIENTS.forEach(function (a, i) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'swatch'; b.dataset.id = a.id;
-      b.setAttribute('aria-label', a.name);
-      b.innerHTML = '<span class="dot" style="background:' + a.dot + '"></span><span>' + a.name + '</span>';
-      b.addEventListener('click', function () { applyAmbient(i, true); });
-      ambRow3d.appendChild(b);
+  }
+
+  function renderModelCard() {
+    if (!current) return;
+    var m = current.config;
+    if (modelName3d) modelName3d.textContent = m.fa;
+    if (modelTag3d) modelTag3d.textContent = m.tag + ' • ' + m.year;
+    var s = m.specs;
+    var map = { spEngine3d: s.engine, spHp3d: s.hp, spNm3d: s.nm, spAcc3d: s.acc, spVmax3d: s.vmax };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = map[id];
     });
   }
 
@@ -1194,13 +2007,7 @@
     chText3d.innerHTML = c.text;
     chChips3d.innerHTML = c.chips.map(function (s) { return '<span>' + s + '</span>'; }).join('');
     extraDoors3d.hidden = c.extra !== 'doors';
-    extraPower3d.hidden = c.extra !== 'power';
-    extraConfig3d.hidden = c.extra !== 'config';
     doorsNote3d.textContent = m.doorsNote;
-    $('#stHp3d').textContent = m.specs.hp;
-    $('#stNm3d').textContent = m.specs.nm;
-    $('#stAcc3d').textContent = m.specs.acc;
-    $('#stVmax3d').textContent = m.specs.vmax;
     btnPrev3d.disabled = state.chapter === 0;
     btnNext3d.hidden = state.chapter === current.chapters.length - 1;
     $$('#pills3d .chip').forEach(function (b, i) { b.classList.toggle('on', i === state.chapter); });
@@ -1208,65 +2015,72 @@
       var onChip = pills3d.querySelector('.chip.on');
       if (onChip) { try { onChip.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
     }
-    counter3d.textContent = faDigits(('0' + (state.chapter + 1)).slice(-2)) + ' / ' + faDigits('05');
-    dock.scrollTop = 0;
-    updateSummary();
   }
 
   function updateViewBar() {
     $$('#viewBar3d button').forEach(function (b) {
-      b.classList.toggle('on', !state.inCockpit && b.dataset.preset === state.preset);
+      if (b.dataset.preset === 'cockpit') b.classList.toggle('on', !!state.inCockpit);
+      else b.classList.toggle('on', !state.inCockpit && b.dataset.preset === state.preset);
     });
   }
 
   function updateActionButtons() {
     var hasDoors = !!(current && current.doors);
     var doorsOn = hasDoors && current.doors.target > 0.5;
-    btnDoors3d.classList.toggle('on', doorsOn);
-    btnDoors3d.setAttribute('aria-pressed', String(doorsOn));
-    btnDoors3d.setAttribute('aria-disabled', String(!hasDoors));
-    btnDoors3d.querySelector('span').textContent = doorsOn ? 'بستن درب‌ها' : 'باز کردن درب‌ها';
-
+    if (btnDoors3d) {
+      btnDoors3d.classList.toggle('on', doorsOn);
+      btnDoors3d.classList.toggle('inactive', !hasDoors);
+      btnDoors3d.setAttribute('aria-pressed', String(doorsOn));
+      btnDoors3d.setAttribute('aria-disabled', String(!hasDoors));
+      setBtnLabel(btnDoors3d, doorsOn ? 'بستن درب‌ها' : 'باز کردن درب‌ها', doorsOn ? 'بستن' : 'درب‌ها');
+      btnDoors3d.title = hasDoors ? (doorsOn ? 'بستن درب‌ها' : 'باز کردن درب‌ها') : (current ? current.config.doorsNote : 'باز کردن درب‌ها');
+    }
     var cabinOn = state.inCockpit;
-    btnCabin3d.classList.toggle('on', cabinOn);
-    btnCabin3d.setAttribute('aria-pressed', String(cabinOn));
-    btnCabin3d.querySelector('span').textContent = cabinOn ? 'خروج از کابین' : 'ورود به کابین';
-
-    btnLights3d.classList.toggle('on', state.lightsOn);
-    btnLights3d.setAttribute('aria-pressed', String(state.lightsOn));
-    btnLights3d.querySelector('span').textContent = state.lightsOn ? 'خاموش کردن چراغ‌ها' : 'روشن کردن چراغ‌ها';
-
-    btnSpin3d.classList.toggle('on', state.spin);
-    btnSpin3d.setAttribute('aria-pressed', String(state.spin));
-    btnSpin3d.querySelector('span').textContent = state.spin ? 'توقف گردش' : 'گردش ۳۶۰°';
+    if (btnCabin3d) {
+      btnCabin3d.classList.toggle('on', cabinOn);
+      btnCabin3d.setAttribute('aria-pressed', String(cabinOn));
+      setBtnLabel(btnCabin3d, cabinOn ? 'خروج از کابین' : 'ورود به کابین', cabinOn ? 'خروج' : 'کابین');
+      btnCabin3d.title = cabinOn ? 'خروج از کابین' : 'ورود به کابین';
+    }
+    if (btnLights3d) {
+      btnLights3d.classList.toggle('on', state.lightsOn);
+      btnLights3d.setAttribute('aria-pressed', String(state.lightsOn));
+      setBtnLabel(btnLights3d, 'چراغ‌ها', 'چراغ');
+      btnLights3d.title = state.lightsOn ? 'خاموش کردن چراغ‌ها' : 'روشن کردن چراغ‌ها';
+    }
     if (btnSpinBar3d) {
       btnSpinBar3d.classList.toggle('on', state.spin);
       btnSpinBar3d.setAttribute('aria-pressed', String(state.spin));
-      btnSpinBar3d.querySelector('span').textContent = state.spin ? 'توقف گردش' : 'گردش ۳۶۰°';
+      var sp = btnSpinBar3d.querySelector('span');
+      if (sp) sp.textContent = state.spin ? 'توقف' : '۳۶۰°';
     }
   }
 
-  /* ───────────────────────── chapter flow ───────────────────────── */
+  /* ───────────────────────── tour / chapter flow ───────────────────────── */
+
+  function setTourOpen(open) {
+    state.tourOpen = !!open;
+    if (tour3d) tour3d.hidden = !state.tourOpen;
+    if (btnCollapse3d) btnCollapse3d.setAttribute('aria-expanded', String(state.tourOpen));
+    if (state.tourOpen && dock && tour3d) setTimeout(function () { var top = Math.max(0, tour3d.offsetTop - 10); try { dock.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { dock.scrollTop = top; } }, 90);
+    setTimeout(refitAfterLayout, 60);
+  }
 
   function applyChapterView(opts) {
     opts = opts || {};
     if (!current) return;
     var c = current.chapters[state.chapter];
     if (c.view === 'cockpit') {
-      if (state.inCockpit) { /* already inside */ }
-      else enterCockpit(!!opts.instant);
+      if (!state.inCockpit) enterCockpit(!!opts.instant);
       return;
     }
     if (state.inCockpit) exitCockpit(!!opts.instant, c.view);
-    else applyPreset(c.view, { instant: !!opts.instant, dur: 950 });
+    else applyPreset(c.view, { instant: !!opts.instant, dur: 1100 });
 
     if (current.doors) {
       var shouldOpen = state.chapter === 1;
       if (opts.instant && !opts.autoDoors) shouldOpen = false;
       setDoorsOpen(shouldOpen);
-      if (shouldOpen && !opts.instant) {
-        setTimeout(function () { if (current && current.doors && state.chapter === 1) setDoorsOpen(true); updateActionButtons(); }, 700);
-      }
     }
   }
 
@@ -1274,12 +2088,30 @@
     if (!current) return;
     i = clamp(i, 0, current.chapters.length - 1);
     state.chapter = i;
-    state.collapsed = false;
-    dock.classList.remove('collapsed');
+    if (!state.tourOpen) setTourOpen(true);
     renderChapter();
     if (state.spin) setSpin(false);
     applyChapterView(opts);
     updateActionButtons();
+  }
+
+  /* cinematic sweep into the hero 3/4 view after switching model */
+  function sweepToHero() {
+    var fit = fitPreset('hero');
+    var tgt = fit.target, endPos = fit.pos;
+    var base = endPos.clone().sub(tgt);
+    var sph = new THREE.Spherical().setFromVector3(base);
+    sph.theta -= 17 * Math.PI / 180;
+    sph.radius *= 1.08;
+    camera.position.setFromSpherical(sph).add(tgt);
+    controls.target.copy(tgt);
+    camera.fov = baseFov();
+    applyViewOffset();
+    camera.lookAt(tgt);
+    controls.enabled = true;
+    state.preset = 'hero';
+    updateViewBar();
+    flyTo(endPos, tgt, baseFov(), 1300, null, 0.1);
   }
 
   function selectModel(id) {
@@ -1290,18 +2122,19 @@
     state.modelId = MODELS[idx].id;
     store('showroom3d.model', state.modelId);
     syncModelRail();
+    var wasCockpit = state.inCockpit;
     if (state.inCockpit) { state.inCockpit = false; stage.classList.remove('cockpit'); controls.enabled = true; }
     if (state.spin) setSpin(false);
-    var keepChapter = state.chapter;
     loadModel(state.modelId).then(function (rt) {
       if (!rt) return;
-      state.chapter = keepChapter;
+      state.chapter = 0;
       buildPills();
+      renderModelCard();
       renderChapter();
-      applyChapterView({ instant: true });
       updateActionButtons();
-      if (!state.started) finishIntro();
-      else flashHint(MODELS[idx].fa + ' بارگذاری شد');
+      if (!state.started) { applyPreset('hero', { instant: true }); finishIntro(); }
+      else if (wasCockpit) { applyPreset('hero', { instant: true }); flashHint(rt.config.fa + ' بارگذاری شد'); }
+      else { sweepToHero(); flashHint(rt.config.fa + ' بارگذاری شد'); }
     }).catch(function (err) {
       state.loading = false;
       hideLoading();
@@ -1314,6 +2147,7 @@
   /* ───────────────────────── cockpit drag-look ───────────────────────── */
 
   function cockpitPointerDown(ev) {
+    if (state.inCockpit && tween) finishTween();
     if (!state.inCockpit) return;
     cockpit.drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: cockpit.yaw, pitch: cockpit.pitch, t: performance.now() };
     try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
@@ -1343,27 +2177,37 @@
     viewBar.addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-preset]');
       if (!b) return;
+      var p = b.dataset.preset;
       if (state.spin) setSpin(false);
-      state.preset = b.dataset.preset;
-      if (state.inCockpit) exitCockpit(false, b.dataset.preset);
-      else applyPreset(b.dataset.preset, { dur: 850 });
+      if (p === 'cockpit') {
+        if (state.inCockpit) exitCockpit(false, state.preset || 'hero');
+        else enterCockpit(false);
+        return;
+      }
+      state.preset = p;
+      if (state.inCockpit) exitCockpit(false, p);
+      else applyPreset(p, { dur: 1000 });
     });
 
     exitCockpitBtn.addEventListener('click', function () { exitCockpit(false, state.preset || 'hero'); });
     btnCabin3d.addEventListener('click', function () {
-      if (state.inCockpit) { exitCockpit(false, state.preset || 'hero'); if (state.chapter === 2) goChapter(1); }
-      else goChapter(2);
+      if (state.inCockpit) { exitCockpit(false, state.preset || 'hero'); }
+      else {
+        enterCockpit(false);
+        if (state.tourOpen) { state.chapter = 2; renderChapter(); updateActionButtons(); }
+      }
     });
-    btnEnterCabin3d.addEventListener('click', function () { goChapter(2); });
     btnDoors3d.addEventListener('click', toggleDoors);
-    btnLights3d.addEventListener('click', function () { setLights(!state.lightsOn); updateSummary(); });
-    btnSpin3d.addEventListener('click', toggleSpin);
+    btnLights3d.addEventListener('click', function () { setLights(!state.lightsOn); });
+    btnTheme3d.addEventListener('click', function () { applyAmbient(state.ambient + 1, true); });
     if (btnSpinBar3d) btnSpinBar3d.addEventListener('click', toggleSpin);
     btnPrev3d.addEventListener('click', function () { goChapter(state.chapter - 1); });
     btnNext3d.addEventListener('click', function () { goChapter(state.chapter + 1); });
-    btnCollapse3d.addEventListener('click', function () {
-      state.collapsed = !state.collapsed;
-      dock.classList.toggle('collapsed', state.collapsed);
+    btnCollapse3d.addEventListener('click', function () { setTourOpen(!state.tourOpen); });
+    if (btnSpecs3d) btnSpecs3d.addEventListener('click', function () {
+      state.specsOpen = !state.specsOpen;
+      dock.classList.toggle('specs-open', state.specsOpen);
+      btnSpecs3d.setAttribute('aria-expanded', String(state.specsOpen));
       setTimeout(refitAfterLayout, 60);
     });
 
@@ -1373,7 +2217,7 @@
     canvas.addEventListener('pointercancel', cockpitPointerUp);
     canvas.addEventListener('dblclick', function () {
       if (state.inCockpit) return;
-      applyPreset(state.preset || 'hero', { dur: 700 });
+      applyPreset(state.preset || 'hero', { dur: 800 });
     });
 
     document.addEventListener('keydown', function (e) {
@@ -1387,7 +2231,7 @@
         var next = order[(cur + dir + order.length) % order.length];
         if (state.spin) setSpin(false);
         state.preset = next;
-        applyPreset(next, { dur: 750 });
+        applyPreset(next, { dur: 850 });
       } else if (e.key === 'Escape' && state.inCockpit) {
         exitCockpit(false, state.preset || 'hero');
       } else if (e.key === ' ' && e.target === canvas) {
@@ -1395,27 +2239,31 @@
       }
     });
 
-    // stage resize (dock collapse, rotation, window resize)
+    // stage & dock resize (tour open, rotation, window resize) → re-frame the car
     var ro = new ResizeObserver(function () { refitAfterLayout(); });
     ro.observe(stage);
+    ro.observe(dock);
+    if (isWideMq.addEventListener) isWideMq.addEventListener('change', function () { setTimeout(refitAfterLayout, 80); });
+    else if (isWideMq.addListener) isWideMq.addListener(function () { setTimeout(refitAfterLayout, 80); });
     window.addEventListener('orientationchange', function () { setTimeout(refitAfterLayout, 250); });
   }
 
-  var refitTimer = null;
+  var refitTimer = null, lastFrameKey = '';
+  function frameKey() {
+    var fr = computeFrame();
+    return [fr.w, fr.h, fr.cx.toFixed(3), fr.cy.toFixed(3), fr.halfW.toFixed(3), fr.halfH.toFixed(3)].join('|');
+  }
   function refitAfterLayout() {
     clearTimeout(refitTimer);
     refitTimer = setTimeout(function () {
-      var prevW = canvas.width, prevH = canvas.height;
       resizeRenderer();
       if (!current) return;
-      if (state.inCockpit) { applyCockpitLook(); return; }
+      if (state.inCockpit) { if (!tween) applyCockpitLook(); return; }
       if (tween) return;
-      if (state.preset) {
-        if (canvas.dataset.w !== String(stage.clientWidth) || canvas.dataset.h !== String(stage.clientHeight)) {
-          canvas.dataset.w = String(stage.clientWidth);
-          canvas.dataset.h = String(stage.clientHeight);
-          applyPreset(state.preset, { instant: true });
-        }
+      var key = frameKey();
+      if (key !== lastFrameKey) {
+        lastFrameKey = key;
+        if (state.preset) applyPreset(state.preset, { instant: true });
       }
     }, 90);
   }
@@ -1433,10 +2281,29 @@
     loaderDone = true;
     state.started = true;
     var l = $('#loader3d');
-    if (l) l.classList.add('hide');
+    if (l) {
+      l.classList.add('hide');
+      l.style.pointerEvents = 'none';
+      l.style.visibility = 'hidden';
+      setTimeout(function () { l.classList.add('gone'); l.style.display = 'none'; }, 360);
+    }
     body.classList.add('ready');
-    if (l) setTimeout(function () { l.style.display = 'none'; }, 800);
     updateHint();
+  }
+
+  /* keep the orbit camera inside the enclosed gallery: adapt the polar limit so it
+     never rises through the ceiling, and clamp its position off the walls. */
+  function keepCameraInGallery() {
+    if (!controls || !controls.target) return;
+    var dist = camera.position.distanceTo(controls.target);
+    var maxY = ROOM.ceil - 0.42;
+    var cosMin = clamp((maxY - controls.target.y) / Math.max(dist, 0.01), 0.10, 1.0);
+    controls.minPolarAngle = Math.max(0.42, Math.acos(cosMin));
+    var p = camera.position;
+    p.x = clamp(p.x, ROOM.xMin + 0.75, ROOM.xMax - 0.75);
+    p.z = clamp(p.z, ROOM.zBack + 0.75, ROOM.zFront - 0.70);
+    if (p.y < 0.22) p.y = 0.22;
+    if (p.y > maxY) p.y = maxY;
   }
 
   /* ───────────────────────── main loop ───────────────────────── */
@@ -1445,7 +2312,6 @@
     requestAnimationFrame(tick);
     var now = performance.now();
     var rawDt = Math.min(0.3, (now - clockLast) / 1000);
-    var dt = Math.min(0.05, rawDt);
     clockLast = now;
 
     if (tween) {
@@ -1457,13 +2323,9 @@
       camera.fov = lerp(tween.f0, tween.f1, e);
       camera.updateProjectionMatrix();
       camera.lookAt(controls.target);
-      if (k >= 1) {
-        var cb = tween.onDone;
-        tween = null;
-        if (!state.inCockpit) { controls.enabled = true; controls.update(); }
-        if (cb) cb();
-      }
+      if (k >= 1) finishTween();
     } else if (!state.inCockpit && controls.enabled) {
+      keepCameraInGallery();
       controls.update();
     }
 
@@ -1479,10 +2341,10 @@
       }
     }
 
-    // subtle breathing of the golden ring glow
-    if (studio.ringGlow) studio.ringGlow.material.opacity = 0.12 + 0.03 * Math.sin(now * 0.0012);
-
-    if (current && !state.paused) renderer.render(scene, camera);
+    if (current && !state.paused) {
+      if (floorReflect) { camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera); }
+      renderer.render(scene, camera);
+    }
   }
 
   /* ───────────────────────── init ───────────────────────── */
@@ -1491,13 +2353,13 @@
     initRenderer();
     buildStudio();
 
-    // restore preferences
-    var pid = read('showroom3d.paint'), aid = read('showroom3d.ambient'), mid = read('showroom3d.model'), lit = read('showroom3d.lights');
+    // restore preferences (paint2 key: v2 defaults to Polar White)
+    var pid = read('showroom3d.paint2'), aid = read('showroom3d.ambient'), mid = read('showroom3d.model'), lit = read('showroom3d.lights');
     var pi = -1, ai = -1, mi = -1;
     PAINTS.forEach(function (p, i) { if (p.id === pid) pi = i; });
     AMBIENTS.forEach(function (a, i) { if (a.id === aid) ai = i; });
     MODELS.forEach(function (m, i) { if (m.id === mid) mi = i; });
-    if (pi >= 0) state.paint = pi;
+    state.paint = pi >= 0 ? pi : 0;
     if (ai >= 0) state.ambient = ai;
     if (mi >= 0) state.modelId = MODELS[mi].id;
     state.lightsOn = lit === '1';
@@ -1512,7 +2374,9 @@
     var fit0 = fitPreset('hero');
     camera.position.copy(fit0.pos);
     controls.target.copy(fit0.target);
+    camera.lookAt(fit0.target);
     controls.update();
+    lastFrameKey = frameKey();
     updateViewBar();
     updateActionButtons();
     updateHint();
@@ -1528,12 +2392,13 @@
       state.loading = false;
       hideLoading();
       buildPills();
+      renderModelCard();
       state.chapter = 0;
       renderChapter();
       applyChapterView({ instant: true });
       updateActionButtons();
       setIntroProgress(1, 'خوش آمدید');
-      setTimeout(finishIntro, 380);
+      setTimeout(finishIntro, 260);
       tick();
     }, function (ev) {
       var p = ev && ev.total ? ev.loaded / ev.total : 0.4;
@@ -1554,6 +2419,11 @@
     get renderer() { return renderer; },
     get scene() { return scene; },
     get tween() { return tween; },
+    get envSource() { return studio.envSource; },
+    get floorReflect() { return floorReflect; },
+    get gallery() { return studio.gallery; },
+    get room() { return ROOM; },
+    get textures() { return { marble: studio.marbleSource, concrete: studio.concreteSource }; },
     selectModel: selectModel,
     goChapter: goChapter,
     applyPreset: applyPreset,
@@ -1565,9 +2435,15 @@
     toggleDoors: toggleDoors,
     setSpin: setSpin,
     setDoorsOpen: setDoorsOpen,
+    setTourOpen: setTourOpen,
+    renderModelCard: renderModelCard,
     pauseRender: function () { state.paused = true; },
     resumeRender: function () { state.paused = false; },
-    renderOnce: function () { if (current) renderer.render(scene, camera); }
+    renderOnce: function () {
+      if (!current) return;
+      if (floorReflect) { camera.updateMatrixWorld(); floorReflect.update(renderer, scene, camera); }
+      renderer.render(scene, camera);
+    }
   };
 
   try {

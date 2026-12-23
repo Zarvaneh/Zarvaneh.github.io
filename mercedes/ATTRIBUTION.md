@@ -27,9 +27,18 @@ Notes:
 | File | Origin | License |
 |---|---|---|
 | `three.min.js` | three.js **r159** UMD build | MIT — https://threejs.org |
-| `GLTFLoader.js`, `OrbitControls.js`, `RoomEnvironment.js`, `DRACOLoader.js`, `BufferGeometryUtils.js` | three.js r159 `examples/jsm`, converted to classic scripts (imports/exports wrapped for `THREE.*`) | MIT |
+| `GLTFLoader.js`, `OrbitControls.js`, `RoomEnvironment.js`, `DRACOLoader.js`, `BufferGeometryUtils.js`, `RGBELoader.js` | three.js r159 `examples/jsm`, converted to classic scripts (imports/exports wrapped for `THREE.*`) | MIT |
 | `MeshoptDecoder.js` | three.js r159 `examples/jsm/libs/meshopt_decoder.module.js` (meshoptimizer by Arseny Kapoulkine) | MIT |
 | `draco/draco_wasm_wrapper.js`, `draco/draco_decoder.wasm` | three.js r159 `examples/jsm/libs/draco/gltf/` (Google Draco) | Apache-2.0 |
+
+## Environment map & gallery textures (`assets/`)
+
+| File | Source | License |
+|---|---|---|
+| `marble-wall.jpg`, `concrete-wall.jpg` | Generated for this project (AI image generation, then colour-graded/resized with Pillow) — seamless-style Nero Marquina marble slab and warm architectural concrete textures | Original project assets — no third-party rights |
+| `env.hdr` | **Studio Small 08** (1K Radiance HDR, 1024×512) by **Sergej Majboroda**, downloaded from [Poly Haven](https://polyhaven.com/a/studio_small_08) | **CC0** (public domain — no attribution required; credited here as a courtesy) |
+
+The HDRI is graded at runtime (`gradeHDRI` in `showroom3d.js`) toward a dark warm-neutral studio before it is converted to a PMREM environment, so the car paint, glass and chrome get real photographic reflections. A procedural studio environment remains as an automatic fallback if `env.hdr` cannot be read.
 
 ## Fonts & fallback imagery
 

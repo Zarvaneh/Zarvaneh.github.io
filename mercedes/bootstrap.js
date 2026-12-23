@@ -70,6 +70,7 @@
       'vendor/three.min.js',
       'vendor/BufferGeometryUtils.js',
       'vendor/GLTFLoader.js',
+      'vendor/RGBELoader.js',
       'vendor/OrbitControls.js',
       'vendor/RoomEnvironment.js',
       'vendor/DRACOLoader.js',

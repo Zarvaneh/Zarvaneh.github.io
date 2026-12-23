@@ -9,10 +9,13 @@ mercedes-showroom/
 ├─ index.html          unified page (3D WebGL showroom + 2D studio fallback markup)
 ├─ bootstrap.js        WebGL detection → loads vendor + showroom3d.js, else 2D app.js
 ├─ showroom3d.js       Three.js showroom engine (models, studio, cockpit, chapters, paint)
-├─ showroom3d.css      responsive 3D UI (mobile bottom sheet / desktop side panel)
+├─ showroom3d.css      minimal-luxury responsive 3D UI (floating glass card, full-bleed stage)
 ├─ app.js, styles.css  original photoreal studio viewer (2D fallback when WebGL is disabled)
 ├─ vendor/             three.min.js r159 + GLTFLoader, OrbitControls, RoomEnvironment,
-│                      DRACOLoader (+draco/), MeshoptDecoder, BufferGeometryUtils (local)
+│                      RGBELoader, DRACOLoader (+draco/), MeshoptDecoder, BufferGeometryUtils (local)
+├─ assets/env.hdr      CC0 studio HDRI (Poly Haven “Studio Small 08”), graded for reflections
+├─ assets/marble-wall.jpg   generated Nero Marquina black-marble slab texture (book-matched feature wall)
+├─ assets/concrete-wall.jpg generated warm architectural concrete texture (walls, columns, coffer)
 ├─ models/             sl63.glb · g63.glb · c63.glb · s680.glb
 ├─ car-*.jpg           studio stills for the 2D fallback
 ├─ vazirmatn-*.woff    local Persian/Latin font
@@ -38,32 +41,60 @@ Force the 2D studio fallback for testing: `index.html?2d=1`.
 - **4 models, one studio**: Persian name, subtitle, 5-chapter story and real specs per model
   (SL 63: 585 hp / 800 Nm / 3.6 s / 315 km/h · G 63: 585 hp / 850 Nm / 4.4 s / 220 km/h ·
   C 63 S: 510 hp / 700 Nm / 4.0 s / 290 km/h · S 680: 612 hp / 900 Nm / 4.5 s / 250 km/h).
-- **Studio**: PMREM `RoomEnvironment` lighting, ACES Filmic tone mapping, soft directional shadows,
-  circular glossy floor + turntable platform, golden ring + themed accent ring, contact shadow.
-- **Orbit & zoom**: `OrbitControls` with damping, polar angle clamped above the floor, pinch zoom
-  on touch, 4 view presets (3/4 front, side, 3/4 rear, front) and auto-rotate 360°.
-  Automatic camera fit projects the model’s bounding box, so framing is centred on any aspect ratio.
+- **Obsidian marble museum gallery (v4)**: the car stands in a fully enclosed 3D architectural room —
+  a book-matched **Nero Marquina black marble monolith** feature wall (`assets/marble-wall.jpg`,
+  `MeshPhysicalMaterial` with clearcoat, subtle bump and low-roughness env reflection) flanked by
+  square concrete columns, warm microcement walls with dark stone wainscot panels and rhythmic
+  pilasters, a recessed warm-white **skylight coffer** with bronze glazing bars, and warm LED cove
+  strips washing the top of every wall. Every 360° orbit angle — front, side, rear, cockpit — reads
+  as a finished museum room with zero empty void; the orbit camera is clamped inside the room
+  (ceiling / wall limits) so it never clips through geometry. All geometry and textures are
+  procedural/local — no external requests.
+- **Real planar-reflection floor**: polished dark epoxy floor rendered with a planar mirror pass —
+  the car, wheels, lights and background are reflected through a up to 1088px
+  half-float render target, softened by a two-pass Gaussian blur (slightly elongated vertically),
+  Fresnel-weighted and fading seamlessly into the horizon colour. The result reads like polished
+  showroom stone with the real car mirrored beneath it.
+- **Real HDRI lighting**: a CC0 studio HDRI (`assets/env.hdr`, Poly Haven “Studio Small 08”)
+  graded into a moody dark studio (room dimmed to a low warm-neutral exposure, softbox highlights
+  kept with a soft shoulder) is converted to a PMREM environment, so clearcoat paint, glass and
+  chrome pick up true photographic reflections. A procedural studio environment is used
+  automatically if the HDRI cannot be read. ACES Filmic tone mapping and soft shadow map.
+- **Smooth camera**: quintic-eased flights between views, cinematic sweep when switching models,
+  eased dive in/out of the cockpit; any drag, touch or wheel interrupts a flight immediately.
+  Framing uses an off-axis lens shift (`projectionMatrix` skew) so the car sits left-of-centre on
+  desktop (clear of the floating card) and above the card on mobile while orbiting its true centre.
+  5 view presets (3/4 front, side, rear, front, cabin) and auto-rotate 360°.
 - **Doors**: models with separate door meshes (G 63 front doors) get a real open/close animation;
   merged models explain it gracefully with a toast.
 - **Cockpit view ("ورود به کابین")**: smooth dive into the driver seat of each model’s modeled
   interior; drag to look around, Esc / button to leave.
-- **Paint customizer**: Obsidian Black, Selenite Grey, Rubellite Red, Emerald Green, Polar White —
-  applied only to the body-paint material (upgraded to clearcoat physical paint).
+- **Paint customizer**: Polar White (default, pearl silver-white), Obsidian Black, Selenite Grey,
+  Rubellite Red, Emerald Green — applied only to the body-paint material (upgraded to clearcoat
+  physical paint with per-colour metalness/roughness/env balance).
 - **Headlights on/off** (emissive lamps, glow sprites, real spot-light beams) and **4 studio
-  ambient themes** (Ice Blue, AMG Red, Royal Gold, Emerald).
-- **5-chapter guided tour** with Persian luxury cards, stats, paint/ambient pickers and a CTA
-  (`prompt:درخواست تست درایو یا مشاوره خرید مرسدس بنز از دمو`).
+  ambient themes** cycled from the “تم نور” pill (Ice Blue, AMG Red, Warm Gold, Emerald) which
+  gently tint the wall-wash cove strips, cove LED lines and skylight diffuser (the default theme
+  stays faithfully warm museum-white).
+- **Configurator card** (floating glass, RTL): model title + tag, one-row paint swatches, clean
+  2-col specs table (engine, power, torque, 0–100, top speed), action tiles (lights, cabin, doors,
+  theme), primary CTA (`prompt:درخواست تست درایو یا مشاوره خرید مرسدس بنز از دمو`) and a
+  collapsible “جزئیات و تور” 5-chapter guided tour. Doors are dimmed with a tooltip on models
+  whose doors are merged in the GLB.
+- **Loader** fades out quickly and is fully removed (`display:none`) once the first model is ready.
 - **Automatic no-WebGL fallback**: if WebGL is unavailable (e.g. inside a restricted WebView),
   the page silently switches to the photoreal 2D studio viewer with a subtle note.
 
 ## Responsive layout
 
-- **Desktop (≥900px / landscape ≥700px)**: 384px RTL side dock (actions, chapters, specs, paint) +
-  unobstructed hero stage; model switcher sits in the top bar; view preset bar floats on the stage.
-- **Mobile (portrait)**: two-row compact top bar (brand + counter, full-width model selector),
-  unobstructed 3D stage with `touch-action:none` canvas, bottom glass sheet (collapsible via the
-  chevron) with ≥44px touch targets, `env(safe-area-inset-bottom)` padding and zero horizontal
-  overflow.
+- **Desktop (≥900px / landscape ≥700px)**: full-bleed 3D canvas with a transparent top bar
+  (brand right, glass model-switcher capsule centred), a compact floating RTL glass card on the
+  right and a bottom-centred camera pill bar (3/4 front · side · rear · front · cabin · 360°).
+- **Mobile (portrait)**: compact transparent top bar (brand + full-width model switcher),
+  unobstructed 3D viewport above a rounded floating bottom card (drag grip, model title, paint
+  swatches, 4 compact action tiles, CTA, “مشخصات فنی” expander for the specs table and
+  “جزئیات و تور” tour), `touch-action:none` canvas for 1-finger orbit / 2-finger pinch, ≥44px
+  touch targets, `env(safe-area-inset-bottom)` padding and zero horizontal overflow.
 
 ## Keyboard
 
