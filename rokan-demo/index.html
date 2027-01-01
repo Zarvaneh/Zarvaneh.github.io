@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>روکان — دوئل</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="strip" aria-hidden="true"><span>روکان ✦ دوئل زنده ✦ شمارش با دوربین ✦ روکان ✦ دوئل زنده ✦ شمارش با دوربین ✦ روکان ✦ دوئل زنده ✦ شمارش با دوربین ✦</span></div>
+
+<main class="arena">
+  <header class="top">
+    <div class="logo">روکان<i>.</i></div>
+    <div class="clock" id="clock">1:00</div>
+  </header>
+
+  <section class="scoreboard">
+    <div class="side me">
+      <small>تو</small>
+      <b id="myScore">0</b>
+      <em id="myState">آماده</em>
+    </div>
+    <div class="versus">VS</div>
+    <div class="side rival">
+      <small>حریف</small>
+      <b id="rivalScore">0</b>
+      <em id="rivalState">در انتظار</em>
+    </div>
+  </section>
+
+  <section class="stage">
+    <video id="cam" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="stage-empty" id="stageEmpty">
+      <div class="ring"></div>
+      <p>دوربین رو روشن کن<br>بدنت کامل تو کادر باشه</p>
+    </div>
+    <div class="flag" id="flag" hidden></div>
+    <div class="depth"><i id="depthFill"></i></div>
+  </section>
+
+  <nav class="modes" id="modes">
+    <button data-mode="pushup" class="on">شنا</button>
+    <button data-mode="squat">اسکوات</button>
+    <button data-mode="plank">پلانک</button>
+  </nav>
+
+  <div class="durations" id="durations">
+    <button data-sec="30">۳۰ ثانیه</button>
+    <button data-sec="60" class="on">۶۰ ثانیه</button>
+  </div>
+
+  <button class="main-btn" id="mainBtn">شروع دوئل</button>
+  <button class="test-btn" id="testBtn">تست بدون دوربین</button>
+
+  <p class="hint" id="hint">گوشی رو روبه‌روت بذار، از بغل دیده شو.</p>
+</main>
+
+<div class="result" id="result" hidden>
+  <div class="result-card">
+    <small id="resultLabel">نتیجه</small>
+    <h2 id="resultTitle">بردی</h2>
+    <div class="result-score"><span id="finalMe">0</span><i>—</i><span id="finalRival">0</span></div>
+    <button class="main-btn" id="againBtn">یه دست دیگه</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+<script src="app.js"></script>
+</body>
+</html>
