@@ -42,8 +42,11 @@ export const SIDE_INDEX = Object.freeze({
 const CHANNELS = Object.freeze({
   pushup: ['elbow', 'align', 'horiz'],
   squat: ['knee', 'hip', 'lean', 'ratio'],
-  plank: ['align', 'horiz'],
+  plank: ['align', 'knee', 'horiz'],
 });
+
+const SIDE_SWITCH_MARGIN = 0.12;
+const PUSHUP_TORSO_HORIZ_MAX_DEG = 45;
 
 export function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -182,7 +185,7 @@ export class ExerciseEngine {
   }
 
   _chooseSide(landmarks) {
-    let best = null;
+    const valid = {};
     for (const s of ['L', 'R']) {
       const idx = SIDE_INDEX[s];
       let sum = 0;
@@ -201,10 +204,17 @@ export class ExerciseEngine {
       if (!ok) continue;
       const mean = sum / this.cfg.keyJoints.length;
       if (mean >= this.visMeanMin && min >= this.visJointMin) {
-        if (!best || mean > best.mean) best = { side: s, mean };
+        valid[s] = mean;
       }
     }
-    return best ? best.side : null;
+    const sides = ['L', 'R'].filter((s) => valid[s] != null);
+    if (sides.length === 0) return null;
+    if (this.side && valid[this.side] != null) {
+      const other = this.side === 'L' ? 'R' : 'L';
+      if (valid[other] == null) return this.side;
+      return valid[other] >= valid[this.side] + SIDE_SWITCH_MARGIN ? other : this.side;
+    }
+    return sides.reduce((best, s) => (valid[s] > valid[best] ? s : best), sides[0]);
   }
 
   _worldUsable(world) {
@@ -371,11 +381,12 @@ export class ExerciseEngine {
     report.side = side;
 
     if (this.side !== side) {
+      const preserveCycle = this.cycleActive;
       this.side = side;
       for (const e of Object.values(this.ema)) e.reset();
       this.prevBbox = null;
       this.prevPts = null;
-      this._clearCycle();
+      if (!preserveCycle) this._clearCycle();
     }
 
     // Reject sudden framing cuts before they reach the state machines.
@@ -463,16 +474,33 @@ export class ExerciseEngine {
       const E = pt('elbow');
       const W = pt('wrist');
       const H = pt('hip');
-      const A = pt('ankle');
+      const ankleLm = landmarks[idx.ankle];
+      const ankleVisible =
+        !!ankleLm &&
+        Number.isFinite(ankleLm.x) &&
+        Number.isFinite(ankleLm.y) &&
+        (Number.isFinite(ankleLm.visibility) ? ankleLm.visibility : 0) >= this.visJointMin;
+      const A = ankleVisible ? pt('ankle') : null;
       const rawElbow = angleAt(S, E, W);
-      const rawAlign = angleAt(S, H, A);
-      if (rawElbow == null || rawAlign == null) return this._incomplete(t, report);
+      const rawAlign = ankleVisible ? angleAt(S, H, A) : null;
+      if (rawElbow == null || (ankleVisible && rawAlign == null)) return this._incomplete(t, report);
       const elbow = this.ema.elbow.next(rawElbow);
-      const align = this.ema.align.next(rawAlign);
-      const horiz = this.ema.horiz.next(horizontalAngle(S, A));
+      let align = null;
+      let horiz;
+      if (ankleVisible) {
+        align = this.ema.align.next(rawAlign);
+        horiz = this.ema.horiz.next(horizontalAngle(S, A));
+      } else {
+        this.ema.align.reset();
+        horiz = this.ema.horiz.next(horizontalAngle(S, H));
+      }
 
-      const orientationOk = horiz <= c.horizontalMaxDeg;
-      const alignOk = align >= c.alignment.min && align <= c.alignment.max;
+      const orientationOk = ankleVisible
+        ? horiz <= c.horizontalMaxDeg
+        : horiz <= PUSHUP_TORSO_HORIZ_MAX_DEG;
+      const alignOk = ankleVisible
+        ? align >= c.alignment.min && align <= c.alignment.max
+        : true;
       const formFrameOk = alignOk && orientationOk;
       const condUp = elbow >= c.angles.up;
       const condDown = elbow <= c.angles.down;
@@ -556,14 +584,18 @@ export class ExerciseEngine {
       const c = this.cfg;
       const S = pt('shoulder');
       const H = pt('hip');
+      const K = pt('knee');
       const A = pt('ankle');
       const rawAlign = angleAt(S, H, A);
-      if (rawAlign == null) return this._incomplete(t, report);
+      const rawKnee = angleAt(H, K, A);
+      if (rawAlign == null || rawKnee == null) return this._incomplete(t, report);
       const align = this.ema.align.next(rawAlign);
+      const knee = this.ema.knee.next(rawKnee);
       const horiz = this.ema.horiz.next(horizontalAngle(S, A));
       const alignOk = align >= c.alignment.min && align <= c.alignment.max;
+      const kneeOk = knee >= c.kneeMin;
       const orientationOk = horiz <= c.horizontalMaxDeg;
-      const formOk = alignOk && orientationOk;
+      const formOk = alignOk && kneeOk && orientationOk;
 
       report.orientationOk = orientationOk;
       report.formOk = formOk;
